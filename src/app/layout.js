@@ -45,7 +45,7 @@ export default function RootLayout({ children }) {
           <main className="main-content-wrapper">
             {children}
           </main>
-          <LlamamBot />
+          <div style={{ display: 'none' }}><LlamamBot /></div>
           <Footer />
         </FavoritesProvider>
         <ScrollToTop />
