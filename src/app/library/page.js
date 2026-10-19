@@ -164,6 +164,40 @@ const guides = [
       </svg>
     ),
   },
+  {
+    id: 11,
+    title: "الدليل الشامل للمنحة التركية",
+    description: "دليل شامل يغطي كل ما تحتاج معرفته عن المنحة التركية — من شروط التقديم والمستندات المطلوبة إلى مراحل القبول ونصائح لزيادة فرصك.",
+    available: true,
+    filePath: "/turkish-scholarship-guide.pdf",
+    fileName: "الدليل الشامل للمنحة التركية.pdf",
+    iconBg: "#fff1ec",
+    iconColor: "#ff4500",
+    icon: (
+      <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#ff4500" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="12" cy="12" r="10"/>
+        <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
+        <path d="M2 12h20"/>
+        <path d="M12 2v20"/>
+      </svg>
+    ),
+  },
+  {
+    id: 12,
+    title: "دليل خطابات المنحة التركية",
+    description: "دليل متكامل لكتابة خطابات المنحة التركية بما في ذلك خطاب النية وخطاب الدافع، مع نماذج وأمثلة عملية لزيادة فرص القبول.",
+    available: true,
+    filePath: "/turkish-scholarship-letters-guide.pdf",
+    fileName: "دليل خطابات المنحة التركية.pdf",
+    iconBg: "#fff1ec",
+    iconColor: "#ff4500",
+    icon: (
+      <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#ff4500" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/>
+        <polyline points="22,6 12,13 2,6"/>
+      </svg>
+    ),
+  },
    {
     id: 4,
     title: "الدليل الشامل لكتابة خطاب الحافز",
