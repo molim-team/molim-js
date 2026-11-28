@@ -1418,7 +1418,7 @@ function Admin() {
                     </div>
                     <div className="item-btns">
                       <button className="btn-edit" onClick={() => handleOpenEditModal(originalIndex)}>✏️ تعديل</button>
-                      <button className="btn-delete" onClick={() => handleDeleteClick(originalIndex)}>🗑️ حذف</button>
+                      {/* زر الحذف مخفي - <button className="btn-delete" onClick={() => handleDeleteClick(originalIndex)}>🗑️ حذف</button> */}
                     </div>
                   </div>
                 );
@@ -1428,8 +1428,8 @@ function Admin() {
         </div>
       )}
 
-      {/* ═══════════════════════ نافذة تأكيد الحذف ═══════════════════════ */}
-      {deleteConfirm.open && (
+      {/* ═══════════════════════ نافذة تأكيد الحذف - مخفية ═══════════════════════ */}
+      {/* deleteConfirm.open && (
         <div className="modal-overlay open" onClick={() => setDeleteConfirm({ open: false, index: -1, name: "" })}>
           <div className="modal-box" style={{ maxWidth: "420px" }} onClick={(e) => e.stopPropagation()}>
             <h2>⚠️ تأكيد الحذف</h2>
@@ -1443,7 +1443,7 @@ function Admin() {
             </div>
           </div>
         </div>
-      )}
+      ) */}
 
       {/* ═══════════════════════ مودال التعديل ═══════════════════════ */}
       {isModalOpen && (
