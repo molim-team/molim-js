@@ -2,8 +2,26 @@ import {
   MAX_MESSAGE_LENGTH,
   generateLlamamText,
   hasAnyProviderKey,
+  invalidateChannelPostsCache,
   normalizeArabic,
 } from '../../../../lib/llamamEngine';
+import { getSupabase } from '../../../../lib/supabase';
+
+const TRAINING_CHANNELS = [
+  { id: '-1003591470197', username: 'molim_grants', displayUsername: 'Molim_Grants' },
+  { id: '-1003979805353', username: 'molim_team', displayUsername: 'Molim_Team' },
+];
+
+function matchTrainingChannel(chat) {
+  if (!chat) return null;
+  const chatIdStr = chat.id !== undefined && chat.id !== null ? String(chat.id) : '';
+  const chatUser = (chat.username || '').toLowerCase();
+  return (
+    TRAINING_CHANNELS.find(
+      (ch) => (chatIdStr && ch.id === chatIdStr) || (chatUser && ch.username === chatUser)
+    ) || null
+  );
+}
 
 export const maxDuration = 60;
 export const runtime = 'nodejs';
@@ -426,6 +444,45 @@ export async function POST(req) {
 
   try {
     const update = await req.json();
+
+    // أرشفة منشورات قنوات مُلم الرسمية تلقائياً في Supabase دون إرسال أي رد للقناة
+    const channelPost = update?.channel_post || update?.edited_channel_post;
+    if (channelPost) {
+      const matchedChannel = matchTrainingChannel(channelPost.chat);
+      const postText = (channelPost.text || channelPost.caption || '').trim();
+      if (matchedChannel && postText.length >= 15 && channelPost.message_id) {
+        try {
+          const sb = getSupabase();
+          const usernameForUrl = channelPost.chat?.username || matchedChannel.displayUsername;
+          const publishedAt = channelPost.date
+            ? new Date(channelPost.date * 1000).toISOString()
+            : new Date().toISOString();
+
+          const { error: upsertErr } = await sb.from('llamam_channel_posts').upsert(
+            {
+              channel_id: String(channelPost.chat?.id || matchedChannel.id),
+              channel_username: usernameForUrl,
+              message_id: Number(channelPost.message_id),
+              text: postText,
+              url: `https://t.me/${usernameForUrl}/${channelPost.message_id}`,
+              published_at: publishedAt,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: 'channel_username,message_id' }
+          );
+
+          if (upsertErr) {
+            console.error('Supabase llamam_channel_posts upsert error:', upsertErr.message);
+          } else {
+            invalidateChannelPostsCache();
+          }
+        } catch (dbErr) {
+          console.error('Channel post archive error:', dbErr);
+        }
+      }
+      return Response.json({ ok: true });
+    }
+
     const message = update?.message;
 
     if (!message || message.from?.is_bot) {

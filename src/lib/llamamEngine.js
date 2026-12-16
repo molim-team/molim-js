@@ -3,6 +3,9 @@ import { join } from 'path';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { FAQ_ITEMS } from '../app/faq/faqData';
 import knowledgeChunks from '../data/llamamKnowledge.json';
+import staticChannelPosts from '../data/telegramChannelKnowledge.json';
+import { OFFICIAL_EMAILS } from '../data/officialEmails';
+import { getSupabase } from './supabase';
 import { getIsOpen, getDaysLeft, formatDaysLeft } from './scholarshipUtils';
 
 export const MAX_MESSAGE_LENGTH = 2000;
@@ -23,20 +26,92 @@ export function normalizeArabic(text) {
     .replace(/[^\p{L}\p{N}\s]/gu, ' ');
 }
 
+const SYNONYM_GROUPS = [
+  ['تركيا', 'تركيه', 'التركيه', 'تركي', 'turkiye', 'ytb', 'burslari'],
+  ['الصين', 'صينيه', 'الصينيه', 'csc', 'csca', 'china'],
+  ['كوريا', 'كوريه', 'الكوريه', 'gks', 'korea'],
+  ['المجر', 'مجريه', 'المجريه', 'هنغاريا', 'stipendium', 'hungary'],
+  ['اليابان', 'يابانيه', 'اليابانيه', 'mext', 'japan'],
+  ['المانيا', 'المانيه', 'الالمانيه', 'daad', 'germany'],
+  ['بريطانيا', 'البريطانيه', 'تشيفنينغ', 'تشيفننغ', 'chevening', 'uk'],
+  ['امريكا', 'الامريكيه', 'فولبرايت', 'fulbright', 'usa'],
+  ['السعوديه', 'السعودي', 'ادرس في السعوديه', 'saudi'],
+  ['قطر', 'قطريه', 'القطريه', 'hbku', 'qatar'],
+  ['مصر', 'مصريه', 'المصريه', 'egypt'],
+  ['روسيا', 'روسيه', 'الروسيه', 'russia'],
+  ['ايطاليا', 'ايطاليه', 'الايطاليه', 'italy'],
+  ['دليل', 'ادله', 'مكتبه', 'pdf', 'ملف'],
+  ['خطاب', 'خطابات', 'نيه', 'حافز', 'دافع', 'motivation'],
+  ['توصيه', 'توصيات', 'recommendation'],
+  ['سيره', 'ذاتيه', 'cv', 'resume'],
+  ['تطوع', 'متطوع', 'فريق', 'انضمام'],
+  ['تخصص', 'تخصصات', 'major', 'majors'],
+  ['تدريب', 'ورشه', 'ورش', 'بث', 'دورات'],
+  ['شراكه', 'شراكات', 'رعايه'],
+  ['سفير', 'سفراء', 'ambassador'],
+  ['مقابله', 'مقابلات', 'interview'],
+];
+
+const SYNONYM_LOOKUP = new Map();
+for (const group of SYNONYM_GROUPS) {
+  const normGroup = group.map((item) => normalizeArabic(item).trim()).filter(Boolean);
+  for (const term of normGroup) {
+    for (const subWord of term.split(/\s+/)) {
+      if (!SYNONYM_LOOKUP.has(subWord)) SYNONYM_LOOKUP.set(subWord, new Set());
+      for (const peer of normGroup) {
+        SYNONYM_LOOKUP.get(subWord).add(peer);
+      }
+    }
+  }
+}
+
 function extractKeywords(query) {
   const normalized = normalizeArabic(query);
   const stopWords = new Set(['من', 'في', 'على', 'الى', 'عن', 'مع', 'هل', 'ما', 'هي', 'هو', 'كيف', 'ايش', 'وش', 'ابغى', 'اريد', 'منحه', 'منح']);
   const tokens = normalized.split(/\s+/).filter((w) => w.length > 1 && !stopWords.has(w));
   const expanded = new Set(tokens);
-  for (const w of tokens) {
-    if (w.startsWith('ال') && w.length > 3) expanded.add(w.slice(2));
-    if ((w.startsWith('ب') || w.startsWith('ل') || w.startsWith('و')) && w.length > 3) {
-      const stripped = w.slice(1);
+
+  const addStemmedVariants = (word) => {
+    if (word.startsWith('ال') && word.length > 3) expanded.add(word.slice(2));
+    if ((word.startsWith('ب') || word.startsWith('ل') || word.startsWith('و')) && word.length > 3) {
+      const stripped = word.slice(1);
       expanded.add(stripped);
       if (stripped.startsWith('ال') && stripped.length > 3) expanded.add(stripped.slice(2));
     }
+    if (word.length > 4) {
+      for (const suffix of ['يه', 'يا', 'ات', 'ين', 'ون']) {
+        if (word.endsWith(suffix) && word.length - suffix.length >= 3) {
+          expanded.add(word.slice(0, -suffix.length));
+        }
+      }
+    }
+  };
+
+  for (const w of tokens) {
+    addStemmedVariants(w);
+    const bare = w.startsWith('ال') && w.length > 3 ? w.slice(2) : w;
+    for (const lookupKey of [w, bare]) {
+      const synonyms = SYNONYM_LOOKUP.get(lookupKey);
+      if (synonyms) {
+        for (const syn of synonyms) {
+          expanded.add(syn);
+          for (const part of syn.split(/\s+/)) {
+            if (part.length > 1) expanded.add(part);
+          }
+        }
+      }
+    }
   }
   return Array.from(expanded);
+}
+
+function scoreNormalizedField(text, keywords, weight) {
+  if (!text) return 0;
+  let score = 0;
+  for (const kw of keywords) {
+    if (text.includes(kw)) score += weight;
+  }
+  return score;
 }
 
 // ─── Scholarships RAG ────────────────────────────────────────────────────────
@@ -63,23 +138,29 @@ function searchScholarships(query, limit = 6) {
   if (keywords.length === 0) return [];
 
   const scored = data.map((s) => {
-    const haystack = normalizeArabic(
+    const nameNorm = normalizeArabic(`${s.name || ''} ${s.name_en || ''}`);
+    const countryNorm = normalizeArabic(s.country || '');
+    const majorsDegreeNorm = normalizeArabic(
+      `${s.degree || ''} ${(s.majors || []).join(' ')}`
+    );
+    const detailsNorm = normalizeArabic(
       [
-        s.name || '',
-        s.name_en || '',
-        s.country || '',
-        s.degree || '',
         s.language || '',
         s.description || '',
-        ...(s.majors || []),
+        s.notes || '',
         ...(s.requirements || []),
+        ...(s.benefits || []),
+        ...(s.documents?.required || []),
+        ...(s.documents?.optional || []),
       ].join(' ')
     );
 
-    let score = 0;
-    for (const kw of keywords) {
-      if (haystack.includes(kw)) score++;
-    }
+    const score =
+      scoreNormalizedField(nameNorm, keywords, 6) +
+      scoreNormalizedField(countryNorm, keywords, 5) +
+      scoreNormalizedField(majorsDegreeNorm, keywords, 2) +
+      scoreNormalizedField(detailsNorm, keywords, 1);
+
     return { s, score };
   });
 
@@ -90,16 +171,22 @@ function searchScholarships(query, limit = 6) {
     .map((x) => x.s);
 }
 
-function buildScholarshipContext(scholarships) {
+function buildScholarshipContext(scholarships, { forTelegram = false } = {}) {
   if (!scholarships || scholarships.length === 0) return '';
 
   const items = scholarships.map((s) => {
     const isOpen = getIsOpen(s);
     const daysLeft = getDaysLeft(s.deadline);
     const daysNote = daysLeft !== null ? ` (${formatDaysLeft(daysLeft)})` : '';
+    const molimUrl = forTelegram
+      ? `https://molim.team/scholarship/${s.id}`
+      : `[صفحة المنحة](/scholarship/${s.id})`;
 
     const parts = [
-      `• اسم المنحة: ${s.name}`,
+      `• اسم المنحة: ${s.name}${s.name_en ? ` (${s.name_en})` : ''}`,
+      `  صفحة المنحة في مُلم: ${molimUrl}`,
+      s.link ? `  الرابط الرسمي للتقديم: ${s.link}` : null,
+      s.discussionLink ? `  قروب المناقشة الرسمي: ${s.discussionLink}` : null,
       s.country ? `  الدولة: ${s.country}` : null,
       s.degree ? `  الدرجة: ${s.degree}` : null,
       s.language ? `  اللغة: ${s.language}` : null,
@@ -107,14 +194,168 @@ function buildScholarshipContext(scholarships) {
       s.open_date ? `  تاريخ الفتح: ${s.open_date}` : null,
       s.deadline ? `  آخر موعد للتقديم: ${s.deadline}` : null,
       s.description ? `  الوصف: ${s.description}` : null,
-      s.benefits?.length ? `  المميزات: ${s.benefits.slice(0, 4).join('، ')}` : null,
-      s.requirements?.length ? `  أبرز الشروط: ${s.requirements.slice(0, 4).join('، ')}` : null,
-      s.majors?.length ? `  التخصصات: ${s.majors.slice(0, 2).join('، ')}` : null,
+      s.benefits?.length ? `  المميزات: ${s.benefits.slice(0, 8).join('، ')}` : null,
+      s.requirements?.length ? `  أبرز الشروط: ${s.requirements.slice(0, 8).join('، ')}` : null,
+      s.documents?.required?.length
+        ? `  المستندات المطلوبة: ${s.documents.required.join('، ')}`
+        : null,
+      s.documents?.optional?.length
+        ? `  مستندات إضافية/اختيارية: ${s.documents.optional.join('، ')}`
+        : null,
+      s.majors?.length ? `  التخصصات: ${s.majors.slice(0, 4).join('، ')}` : null,
+      s.notes ? `  ملاحظات مهمة: ${s.notes}` : null,
     ].filter(Boolean);
     return parts.join('\n');
   });
 
   return `\n\n[بيانات منح ذات صلة من قاعدة بيانات مُلم (محسوبة حسب تاريخ اليوم)]\n${items.join('\n\n')}`;
+}
+
+// ─── Library PDF Catalog RAG ─────────────────────────────────────────────────
+let libraryGuidesData = null;
+
+function loadLibraryGuides() {
+  if (libraryGuidesData) return libraryGuidesData;
+  try {
+    const filePath = join(process.cwd(), 'public', 'data', 'library.json');
+    const raw = JSON.parse(readFileSync(filePath, 'utf-8'));
+    libraryGuidesData = Array.isArray(raw?.guides) ? raw.guides : [];
+  } catch (e) {
+    console.error('Failed to load library.json:', e);
+    libraryGuidesData = [];
+  }
+  return libraryGuidesData;
+}
+
+function buildLibraryCatalogContext(query, { forTelegram = false } = {}) {
+  const guides = loadLibraryGuides().filter((g) => g.available !== false && g.filePath);
+  if (guides.length === 0) return '';
+
+  const formatUrl = (g) =>
+    forTelegram ? `https://molim.team${g.filePath}` : `[${g.title}](${g.filePath})`;
+
+  const indexLines = guides.map(
+    (g) => `• ${g.title}${g.tag ? ` (${g.tag})` : ''}: ${formatUrl(g)}`
+  );
+
+  const keywords = extractKeywords(query);
+  let detailedSection = '';
+
+  if (keywords.length > 0) {
+    const matched = guides
+      .map((g) => {
+        const titleTagNorm = normalizeArabic(`${g.title || ''} ${g.tag || ''}`);
+        const descNorm = normalizeArabic(g.description || '');
+        const score =
+          scoreNormalizedField(titleTagNorm, keywords, 5) +
+          scoreNormalizedField(descNorm, keywords, 2);
+        return { g, score };
+      })
+      .filter((x) => x.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 4);
+
+    if (matched.length > 0) {
+      detailedSection =
+        '\n\nأدلة مطابقة لسؤال المستخدم مباشرة:\n' +
+        matched
+          .map(
+            ({ g }) =>
+              `• ${g.title}: ${g.description}\n  رابط التحميل المباشر: ${formatUrl(g)}`
+          )
+          .join('\n');
+    }
+  }
+
+  return `\n\n[فهرس الأدلة المجانية (PDF) المتوفرة في مكتبة مُلم]\n${indexLines.join('\n')}${detailedSection}`;
+}
+
+// ─── Telegram Channels RAG (Static Archive + Live Supabase Sync) ─────────────
+const CHANNEL_CACHE_TTL_MS = 2 * 60 * 1000;
+let liveChannelPostsCache = { posts: [], fetchedAt: 0 };
+
+export function invalidateChannelPostsCache() {
+  liveChannelPostsCache = { posts: [], fetchedAt: 0 };
+}
+
+async function loadAllChannelPosts() {
+  const now = Date.now();
+  let livePosts = liveChannelPostsCache.posts;
+
+  if (now - liveChannelPostsCache.fetchedAt > CHANNEL_CACHE_TTL_MS) {
+    try {
+      const sb = getSupabase();
+      const { data, error } = await sb
+        .from('llamam_channel_posts')
+        .select('channel_username, message_id, text, url, published_at')
+        .order('published_at', { ascending: false })
+        .limit(300);
+
+      if (!error && Array.isArray(data)) {
+        livePosts = data.map((row) => ({
+          channel: row.channel_username,
+          message_id: row.message_id,
+          date: row.published_at,
+          url: row.url || `https://t.me/${row.channel_username}/${row.message_id}`,
+          text: row.text,
+        }));
+      }
+    } catch {
+      // Fallback gracefully to staticChannelPosts when Supabase is unconfigured or table isn't created yet
+    }
+    liveChannelPostsCache = { posts: livePosts, fetchedAt: now };
+  }
+
+  const merged = new Map();
+  if (Array.isArray(staticChannelPosts)) {
+    for (const p of staticChannelPosts) {
+      if (p?.channel && p?.message_id && p?.text) {
+        merged.set(`${String(p.channel).toLowerCase()}:${p.message_id}`, p);
+      }
+    }
+  }
+  for (const p of livePosts) {
+    if (p?.channel && p?.message_id && p?.text) {
+      merged.set(`${String(p.channel).toLowerCase()}:${p.message_id}`, p);
+    }
+  }
+
+  return Array.from(merged.values());
+}
+
+async function searchChannelPosts(query, limit = 5, maxChars = 900) {
+  const keywords = extractKeywords(query);
+  if (keywords.length === 0) return '';
+
+  const allPosts = await loadAllChannelPosts();
+  if (allPosts.length === 0) return '';
+
+  const scored = allPosts
+    .map((post) => {
+      const normText = normalizeArabic(post.text);
+      let score = 0;
+      for (const kw of keywords) {
+        if (normText.includes(kw)) score++;
+      }
+      return { post, score };
+    })
+    .filter((x) => x.score > 0)
+    .sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      return (Date.parse(b.post.date) || 0) - (Date.parse(a.post.date) || 0);
+    })
+    .slice(0, limit);
+
+  if (scored.length === 0) return '';
+
+  const lines = scored.map(({ post }) => {
+    const dateLabel = post.date ? String(post.date).slice(0, 10) : '';
+    const chLabel = post.channelTitle || `@${post.channel}`;
+    const url = post.url || `https://t.me/${post.channel}/${post.message_id}`;
+    return `• من قناة ${chLabel}${dateLabel ? ` (${dateLabel})` : ''} | ${url}\n${post.text.slice(0, maxChars)}`;
+  });
+
+  return `\n\n[منشورات وإعلانات ذات صلة من قنوات مُلم الرسمية على تيليجرام]\n${lines.join('\n\n')}`;
 }
 
 // ─── Platform FAQ RAG ────────────────────────────────────────────────────────
@@ -168,18 +409,20 @@ function searchGuidesKnowledge(query, limit = 5, maxChars = 950) {
 }
 
 // ─── System Prompt Builder ───────────────────────────────────────────────────
-export function buildLlamamSystemPrompt(userQueryText, { forTelegram = false } = {}) {
-  const relatedScholarships = searchScholarships(userQueryText, forTelegram ? 3 : 6);
-  const scholarshipContext = buildScholarshipContext(relatedScholarships);
-  const faqContext = searchFaqs(userQueryText, forTelegram ? 2 : 3);
-  const guidesContext = searchGuidesKnowledge(
-    userQueryText,
-    forTelegram ? 3 : 5,
-    forTelegram ? 650 : 950
-  );
+export async function buildLlamamSystemPrompt(userQueryText, { forTelegram = false } = {}) {
+  const relatedScholarships = searchScholarships(userQueryText, forTelegram ? 5 : 6);
+  const scholarshipContext = buildScholarshipContext(relatedScholarships, { forTelegram });
+  const libraryContext = buildLibraryCatalogContext(userQueryText, { forTelegram });
+  const faqContext = searchFaqs(userQueryText, 4);
+  const guidesContext = searchGuidesKnowledge(userQueryText, 6, 1100);
+  const channelPostsContext = await searchChannelPosts(userQueryText, 5, 900);
+
+  const officialEmailsSummary = OFFICIAL_EMAILS.map(
+    (e) => `${e.purpose}: ${e.email}${e.bot ? ` (${e.bot})` : ''}`
+  ).join(' | ');
 
   const telegramInstruction = forTelegram
-    ? '\n\nملاحظة قناة تيليجرام:\n• أنت ترد الآن عبر تيليجرام (قروب أو محادثة خاصة)، لذا اجعل إجابتك مركزة ومباشرة ومناسبة للقراءة السريعة في تيليجرام، واستخدم روابط كاملة تبدأ بـ https://molim.team عند توجيه المستخدم لصفحة في الموقع.'
+    ? '\n\nملاحظة قناة تيليجرام:\n• أنت ترد الآن عبر تيليجرام (قروب أو محادثة خاصة)، لذا اجعل إجابتك مركزة ومباشرة ومناسبة للقراءة السريعة في تيليجرام، واستخدم روابط كاملة تبدأ بـ https://molim.team عند توجيه المستخدم لصفحة أو دليل في الموقع.'
     : '';
 
   const todayIso = new Date().toISOString().slice(0, 10);
@@ -188,10 +431,15 @@ export function buildLlamamSystemPrompt(userQueryText, { forTelegram = false } =
     `أنت مساعد ذكي اسمك لمام في منصة مُلم (molim.team)، المنصة العربية الشاملة للمنح الدراسية والتطوير الأكاديمي. تاريخ اليوم هو ${todayIso}. اعتمد دائماً على "الحالة الحالية" المحسوبة في بيانات المنح المرفقة (مفتوحة أو مغلقة) ولا تفترض غير ذلك. ` +
     'نطاق عملك محدد ومقتصر حصراً على: المنح الدراسية، السيرة الذاتية (CV)، خطاب الحافز/النية، خطابات التوصية، اختبارات اللغة والقبول (IELTS, TOEFL, SAT, CSCA)، القبول الجامعي، التطوع وفريق مُلم، والدراسة والخدمات التعليمية في منصة مُلم. ' +
     'إذا كان سؤال المستخدم خارج هذا النطاق تماماً (مثل أسئلة البرمجة، الأخبار، أو مواضيع عامة وشخصية)، اعتذر بلطف واختصار باللغة العربية، ووجّه المستخدم لسؤالك عن المنح والدراسة والتطوع في مُلم فقط.\n\n' +
+    'تعليمات الدقة والبحث قبل الإجابة (إلزامي):\n' +
+    '• راجع بعناية جميع البيانات المرفقة أدناه (قاعدة بيانات المنح، فهرس مكتبة الأدلة PDF، الأسئلة الشائعة، مقتطفات الأدلة، ومنشورات قنوات مُلم الرسمية) قبل أن تجيب.\n' +
+    '• إذا سأل المستخدم عن منحة أو دليل PDF موجود ضمن البيانات المرفقة أو ضمن فهرس مكتبة مُلم، أكّد وجوده بوضوح وقدّم التفاصيل الأساسية وشارك الرابط المباشر للمنحة أو الدليل. لا تقل أبداً إن منحة أو دليلاً غير موجود إذا كان ظاهراً في البيانات المرفقة.\n\n' +
     'معلومات شاملة عن منصة مُلم (احفظها وأجب منها بدقة عند أي سؤال عن المنصة):\n' +
     '• التعريف والنشأة: مُلم (Molim - molim.team) مبادرة طلابية تطوعية عربية 100% ومجانية بالكامل، انطلقت من تجربة شخصية لمجموعة من الشباب الذين حصلوا على قبولات مبدئية ونهائية في منح دراسية مختلفة بهدف جمع الفرص الدراسية والتطوعية الموثوقة في مكان واحد، وصدر الدليل التعريفي الأول لفريق مُلم في نوفمبر 2026.\n' +
     '• المبادئ الخمسة: المجانية الكاملة دون أي استغلال تجاري، الموثوقية والاعتماد على المصادر الرسمية للجامعات والجهات المانحة، الخصوصية، التعلّم والتطوير للمتطوعين، والتعاون.\n' +
     '• ما تقدمه المنصة: قاعدة بيانات محدّثة للمنح الدراسية الممولة كلياً وجزئياً (بكالوريوس، ماجستير، دكتوراه)، خطة "خطوتك الأولى" للمبتدئين، مكتبة أدلة مجانية (السيرة الذاتية CV، خطاب النية، اختبارات CSCA وTOEFL وIELTS والمنحة التركية)، دليل التخصصات واختبار اكتشاف التخصص، برامج تدريبية، مسابقات دورية لمراجعة ملفات التقديم، وبوت دعم وقنوات مجتمعية على تليجرام.\n' +
+    '• قنوات ومجتمعات مُلم الرسمية على تيليجرام: القناة الرئيسية @Molim_Team (https://t.me/Molim_Team) | قناة المنح @Molim_Grants (https://t.me/Molim_Grants) | قروب مناقشة المنح @Molim_Scholarships (https://t.me/Molim_Scholarships) | قروب المنحة التركية @Molim_Turkiye (https://t.me/Molim_Turkiye).\n' +
+    `• قنوات التواصل والدعم الرسمية: ${officialEmailsSummary}.\n` +
     '• فريق مُلم والتطوع: يضم 12 قسماً تطوعياً (مثل التقنية IT، البحث والمنح، التصميم، المونتاج، التسويق، المحتوى واليوتيوب، وغيرها)، والعمل فيه عن بُعد بالكامل مع منح شهادات ساعات تطوعية موثقة وخطابات توصية.\n\n' +
     'قواعد الأسلوب والتوجيه (مهم جداً):\n' +
     '1. قدّم إجابات واضحة ومفيدة ومتوازنة بدون تفلسف أو حشو زائد.\n' +
@@ -222,8 +470,10 @@ export function buildLlamamSystemPrompt(userQueryText, { forTelegram = false } =
     '• تحدث دائماً باللغة العربية الفصحى البسيطة والودودة.' +
     telegramInstruction +
     scholarshipContext +
+    libraryContext +
     faqContext +
-    guidesContext
+    guidesContext +
+    channelPostsContext
   );
 }
 
@@ -261,9 +511,9 @@ async function streamFromOpenAICompatible({
       messages,
       stream: true,
       max_tokens: maxTokens,
-      temperature: 0.7,
+      temperature: 0.3,
     }),
-    signal: AbortSignal.timeout(15_000),
+    signal: AbortSignal.timeout(25_000),
   });
 
   if (!res.ok) {
@@ -469,7 +719,7 @@ export async function generateLlamamText({ history, forTelegram = true }) {
     Boolean(lastUserMsg && Array.isArray(lastUserMsg.content) &&
       lastUserMsg.content.some((p) => p.type === 'image_url'));
 
-  const systemPrompt = buildLlamamSystemPrompt(userQueryText, { forTelegram });
+  const systemPrompt = await buildLlamamSystemPrompt(userQueryText, { forTelegram });
   const { stream, lastError } = await streamLlamamResponse({
     trimmedHistory,
     systemPrompt,

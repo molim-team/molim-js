@@ -196,3 +196,21 @@ CREATE POLICY "Public insert support feedback"
   FOR INSERT
   TO anon, authenticated
   WITH CHECK (TRUE);
+
+-- 9. أرشيف منشورات قنوات مُلم الرسمية لتدريب لمام تلقائياً
+CREATE TABLE IF NOT EXISTS llamam_channel_posts (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  channel_id TEXT NOT NULL,
+  channel_username TEXT NOT NULL,
+  message_id BIGINT NOT NULL,
+  text TEXT NOT NULL,
+  url TEXT NOT NULL,
+  published_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (channel_username, message_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_llamam_channel_posts_published
+  ON llamam_channel_posts (published_at DESC);
+
+ALTER TABLE llamam_channel_posts ENABLE ROW LEVEL SECURITY;

@@ -163,7 +163,7 @@ export async function POST(req) {
         ? lastUserMsg.content.find((p) => p.type === 'text')?.text || ''
         : '';
 
-    const systemPrompt = buildLlamamSystemPrompt(userQueryText, { forTelegram: false });
+    const systemPrompt = await buildLlamamSystemPrompt(userQueryText, { forTelegram: false });
     const { stream, lastError } = await streamLlamamResponse({
       trimmedHistory,
       systemPrompt,
