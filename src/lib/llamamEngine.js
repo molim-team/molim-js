@@ -7,6 +7,9 @@ import staticChannelPosts from '../data/telegramChannelKnowledge.json';
 import { OFFICIAL_EMAILS } from '../data/officialEmails';
 import { getSupabase } from './supabase';
 import { getIsOpen, getDaysLeft, formatDaysLeft } from './scholarshipUtils';
+import { normalizeArabic, extractExpandedKeywords } from './arabicSynonyms';
+
+export { normalizeArabic };
 
 export const MAX_MESSAGE_LENGTH = 2000;
 export const MAX_HISTORY_MESSAGES = 30;
@@ -14,102 +17,18 @@ const GROQ_TEXT_MODELS = ['openai/gpt-oss-120b', 'llama-3.3-70b-versatile'];
 const NVIDIA_TEXT_MODEL = 'qwen/qwen4-35b-a3b';
 const GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
 
-// ─── Arabic Normalization & RAG Helpers ──────────────────────────────────────
-export function normalizeArabic(text) {
-  return (text || '')
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/[\u064B-\u065F\u0670]/g, '') // إزالة التشكيل
-    .replace(/[أإآا]/g, 'ا')
-    .replace(/[ةه]/g, 'ه')
-    .replace(/ى/g, 'ي')
-    .replace(/[^\p{L}\p{N}\s]/gu, ' ');
-}
-
-const SYNONYM_GROUPS = [
-  ['تركيا', 'تركيه', 'التركيه', 'تركي', 'turkiye', 'ytb', 'burslari'],
-  ['الصين', 'صينيه', 'الصينيه', 'csc', 'csca', 'china'],
-  ['كوريا', 'كوريه', 'الكوريه', 'gks', 'korea'],
-  ['المجر', 'مجريه', 'المجريه', 'هنغاريا', 'stipendium', 'hungary'],
-  ['اليابان', 'يابانيه', 'اليابانيه', 'mext', 'japan'],
-  ['المانيا', 'المانيه', 'الالمانيه', 'daad', 'germany'],
-  ['بريطانيا', 'البريطانيه', 'تشيفنينغ', 'تشيفننغ', 'chevening', 'uk'],
-  ['امريكا', 'الامريكيه', 'فولبرايت', 'fulbright', 'usa'],
-  ['السعوديه', 'السعودي', 'ادرس في السعوديه', 'saudi'],
-  ['قطر', 'قطريه', 'القطريه', 'hbku', 'qatar'],
-  ['مصر', 'مصريه', 'المصريه', 'egypt'],
-  ['روسيا', 'روسيه', 'الروسيه', 'russia'],
-  ['ايطاليا', 'ايطاليه', 'الايطاليه', 'italy'],
-  ['دليل', 'ادله', 'مكتبه', 'pdf', 'ملف'],
-  ['خطاب', 'خطابات', 'نيه', 'حافز', 'دافع', 'motivation'],
-  ['توصيه', 'توصيات', 'recommendation'],
-  ['سيره', 'ذاتيه', 'cv', 'resume'],
-  ['تطوع', 'متطوع', 'فريق', 'انضمام'],
-  ['تخصص', 'تخصصات', 'major', 'majors'],
-  ['تدريب', 'ورشه', 'ورش', 'بث', 'دورات'],
-  ['شراكه', 'شراكات', 'رعايه'],
-  ['سفير', 'سفراء', 'ambassador'],
-  ['مقابله', 'مقابلات', 'interview'],
-];
-
-const SYNONYM_LOOKUP = new Map();
-for (const group of SYNONYM_GROUPS) {
-  const normGroup = group.map((item) => normalizeArabic(item).trim()).filter(Boolean);
-  for (const term of normGroup) {
-    for (const subWord of term.split(/\s+/)) {
-      if (!SYNONYM_LOOKUP.has(subWord)) SYNONYM_LOOKUP.set(subWord, new Set());
-      for (const peer of normGroup) {
-        SYNONYM_LOOKUP.get(subWord).add(peer);
-      }
-    }
-  }
-}
-
-function extractKeywords(query) {
-  const normalized = normalizeArabic(query);
-  const stopWords = new Set(['من', 'في', 'على', 'الى', 'عن', 'مع', 'هل', 'ما', 'هي', 'هو', 'كيف', 'ايش', 'وش', 'ابغى', 'اريد', 'منحه', 'منح']);
-  const tokens = normalized.split(/\s+/).filter((w) => w.length > 1 && !stopWords.has(w));
-  const expanded = new Set(tokens);
-
-  const addStemmedVariants = (word) => {
-    if (word.startsWith('ال') && word.length > 3) expanded.add(word.slice(2));
-    if ((word.startsWith('ب') || word.startsWith('ل') || word.startsWith('و')) && word.length > 3) {
-      const stripped = word.slice(1);
-      expanded.add(stripped);
-      if (stripped.startsWith('ال') && stripped.length > 3) expanded.add(stripped.slice(2));
-    }
-    if (word.length > 4) {
-      for (const suffix of ['يه', 'يا', 'ات', 'ين', 'ون']) {
-        if (word.endsWith(suffix) && word.length - suffix.length >= 3) {
-          expanded.add(word.slice(0, -suffix.length));
-        }
-      }
-    }
-  };
-
-  for (const w of tokens) {
-    addStemmedVariants(w);
-    const bare = w.startsWith('ال') && w.length > 3 ? w.slice(2) : w;
-    for (const lookupKey of [w, bare]) {
-      const synonyms = SYNONYM_LOOKUP.get(lookupKey);
-      if (synonyms) {
-        for (const syn of synonyms) {
-          expanded.add(syn);
-          for (const part of syn.split(/\s+/)) {
-            if (part.length > 1) expanded.add(part);
-          }
-        }
-      }
-    }
-  }
-  return Array.from(expanded);
-}
-
-function scoreNormalizedField(text, keywords, weight) {
-  if (!text) return 0;
+// ─── Scoring Helpers ─────────────────────────────────────────────────────────
+function scoreTextWithKeywords(text, kwObj, baseWeight = 3, expandedWeight = 1, bigramWeight = 5) {
+  if (!text || !kwObj) return 0;
   let score = 0;
-  for (const kw of keywords) {
-    if (text.includes(kw)) score += weight;
+  for (const kw of kwObj.baseTokens) {
+    if (text.includes(kw)) score += baseWeight;
+  }
+  for (const kw of kwObj.expandedTokens) {
+    if (text.includes(kw)) score += expandedWeight;
+  }
+  for (const bg of kwObj.bigrams) {
+    if (text.includes(bg)) score += bigramWeight;
   }
   return score;
 }
@@ -134,8 +53,8 @@ function searchScholarships(query, limit = 6) {
   const data = loadScholarships();
   if (!data || data.length === 0) return [];
 
-  const keywords = extractKeywords(query);
-  if (keywords.length === 0) return [];
+  const kwObj = extractExpandedKeywords(query);
+  if (kwObj.baseTokens.length === 0 && kwObj.expandedTokens.length === 0) return [];
 
   const scored = data.map((s) => {
     const nameNorm = normalizeArabic(`${s.name || ''} ${s.name_en || ''}`);
@@ -156,10 +75,10 @@ function searchScholarships(query, limit = 6) {
     );
 
     const score =
-      scoreNormalizedField(nameNorm, keywords, 6) +
-      scoreNormalizedField(countryNorm, keywords, 5) +
-      scoreNormalizedField(majorsDegreeNorm, keywords, 2) +
-      scoreNormalizedField(detailsNorm, keywords, 1);
+      scoreTextWithKeywords(nameNorm, kwObj, 8, 4, 12) +
+      scoreTextWithKeywords(countryNorm, kwObj, 7, 4, 10) +
+      scoreTextWithKeywords(majorsDegreeNorm, kwObj, 3, 1.5, 4) +
+      scoreTextWithKeywords(detailsNorm, kwObj, 1.5, 0.6, 2);
 
     return { s, score };
   });
@@ -238,17 +157,17 @@ function buildLibraryCatalogContext(query, { forTelegram = false } = {}) {
     (g) => `• ${g.title}${g.tag ? ` (${g.tag})` : ''}: ${formatUrl(g)}`
   );
 
-  const keywords = extractKeywords(query);
+  const kwObj = extractExpandedKeywords(query);
   let detailedSection = '';
 
-  if (keywords.length > 0) {
+  if (kwObj.baseTokens.length > 0 || kwObj.expandedTokens.length > 0) {
     const matched = guides
       .map((g) => {
         const titleTagNorm = normalizeArabic(`${g.title || ''} ${g.tag || ''}`);
         const descNorm = normalizeArabic(g.description || '');
         const score =
-          scoreNormalizedField(titleTagNorm, keywords, 5) +
-          scoreNormalizedField(descNorm, keywords, 2);
+          scoreTextWithKeywords(titleTagNorm, kwObj, 6, 3, 10) +
+          scoreTextWithKeywords(descNorm, kwObj, 2, 1, 4);
         return { g, score };
       })
       .filter((x) => x.score > 0)
@@ -324,8 +243,8 @@ async function loadAllChannelPosts() {
 }
 
 async function searchChannelPosts(query, limit = 5, maxChars = 900) {
-  const keywords = extractKeywords(query);
-  if (keywords.length === 0) return '';
+  const kwObj = extractExpandedKeywords(query);
+  if (kwObj.baseTokens.length === 0 && kwObj.expandedTokens.length === 0) return '';
 
   const allPosts = await loadAllChannelPosts();
   if (allPosts.length === 0) return '';
@@ -333,10 +252,7 @@ async function searchChannelPosts(query, limit = 5, maxChars = 900) {
   const scored = allPosts
     .map((post) => {
       const normText = normalizeArabic(post.text);
-      let score = 0;
-      for (const kw of keywords) {
-        if (normText.includes(kw)) score++;
-      }
+      const score = scoreTextWithKeywords(normText, kwObj, 2, 0.8, 4);
       return { post, score };
     })
     .filter((x) => x.score > 0)
@@ -360,15 +276,17 @@ async function searchChannelPosts(query, limit = 5, maxChars = 900) {
 
 // ─── Platform FAQ RAG ────────────────────────────────────────────────────────
 function searchFaqs(query, limit = 3) {
-  const keywords = extractKeywords(query);
-  if (keywords.length === 0 || !Array.isArray(FAQ_ITEMS)) return '';
+  const kwObj = extractExpandedKeywords(query);
+  if ((kwObj.baseTokens.length === 0 && kwObj.expandedTokens.length === 0) || !Array.isArray(FAQ_ITEMS)) {
+    return '';
+  }
 
   const matched = FAQ_ITEMS.map((item) => {
-    const haystack = normalizeArabic(`${item.q} ${item.a}`);
-    let score = 0;
-    for (const kw of keywords) {
-      if (haystack.includes(kw)) score++;
-    }
+    const qNorm = normalizeArabic(item.q);
+    const aNorm = normalizeArabic(item.a);
+    const score =
+      scoreTextWithKeywords(qNorm, kwObj, 3, 1.2, 5) +
+      scoreTextWithKeywords(aNorm, kwObj, 1.5, 0.6, 3);
     return { item, score };
   })
     .filter((x) => x.score > 0)
@@ -380,32 +298,169 @@ function searchFaqs(query, limit = 3) {
   return `\n\n[معلومات من الأسئلة الشائعة في منصة مُلم]\n${matched.join('\n\n')}`;
 }
 
-// ─── PDF Guides & Volunteer Knowledge RAG ────────────────────────────────────
-function searchGuidesKnowledge(query, limit = 5, maxChars = 950) {
-  const keywords = extractKeywords(query);
-  if (keywords.length === 0 || !Array.isArray(knowledgeChunks)) return '';
+// ─── PDF Guides & Volunteer Knowledge RAG (IDF + Intent + Adjacent Stitching) ─
+const GUIDE_CORE_TOPICS = {
+  'turkish-scholarship-letters-guide.pdf': ['خطاب', 'خطابات', 'نيه', 'حافز', 'دافع', 'رساله', 'recommendation'],
+  'turkish-scholarship-guide.pdf': ['تركيا', 'التركيه', 'تركي', 'تومر', 'ytb', 'burslari'],
+  'cv-guide.pdf': ['سيره', 'ذاتيه', 'cv', 'resume', 'ats', 'يوروباس', 'europass'],
+  'ielts-guide.pdf': ['ايلتس', 'ielts', 'باند'],
+  'toefl-guide.pdf': ['توفل', 'توفيل', 'تيفل', 'toefl', 'ibt'],
+  'sat-guide.pdf': ['سات', 'sat'],
+  'csca-guide.pdf': ['csca', 'الصين', 'الصينيه', 'اختبار الصين', 'csc'],
+  'recommendation-letter-guide.pdf': ['توصيه', 'توصيات', 'تزكيه', 'دكتور', 'استاذ', 'مشرف', 'مرجع'],
+  'recommendation-letter-samples.pdf': ['نماذج', 'نموذج', 'تزكيه', 'توصيه'],
+  'molim-volunteer-guide.pdf': ['تطوع', 'متطوع', 'ساعات', 'شهاده', 'اقسام'],
+  'team-intro-guide.pdf': ['تعريفي', 'فريق', 'نشاه', 'رؤيه', 'مبادي'],
+  'scholarship-application-guide.pdf': ['تقديم', 'خطوات', 'ملف', 'اخطاء', 'ترجمه', 'تصديق'],
+};
 
-  const matched = knowledgeChunks
-    .map((chunk) => {
-      const normalizedTitle = normalizeArabic(`${chunk.title} ${chunk.source}`);
-      const normalizedText = normalizeArabic(chunk.text);
+let indexedKnowledge = null;
+
+function getIndexedKnowledge() {
+  if (indexedKnowledge) return indexedKnowledge;
+  const chunks = Array.isArray(knowledgeChunks) ? knowledgeChunks : [];
+  const docFreq = new Map();
+  const docs = [];
+
+  for (const chunk of chunks) {
+    const normTitle = normalizeArabic(`${chunk.title || ''} ${chunk.source || ''}`);
+    const normText = normalizeArabic(chunk.text || '');
+    const tokens = normText.split(/\s+/).filter((w) => w.length > 1);
+    const wordSet = new Set(tokens);
+    for (const w of wordSet) {
+      docFreq.set(w, (docFreq.get(w) || 0) + 1);
+    }
+    docs.push({
+      chunk,
+      source: chunk.source,
+      page: Number(chunk.page) || 0,
+      normTitle,
+      normText,
+      wordSet,
+      isCoverOrToc: (Number(chunk.page) || 0) <= 2 || (chunk.text || '').trim().length < 200,
+    });
+  }
+
+  const totalDocs = Math.max(1, docs.length);
+  const idfMap = new Map();
+  for (const [word, df] of docFreq.entries()) {
+    idfMap.set(word, Math.log(1 + totalDocs / (1 + df)));
+  }
+
+  const bySourcePage = new Map();
+  for (const doc of docs) {
+    bySourcePage.set(`${doc.source}:${doc.page}`, doc);
+  }
+
+  indexedKnowledge = { docs, idfMap, bySourcePage };
+  return indexedKnowledge;
+}
+
+function searchGuidesKnowledge(query, limit = 7, maxChars = 1350) {
+  const kwObj = extractExpandedKeywords(query);
+  if (kwObj.baseTokens.length === 0 && kwObj.expandedTokens.length === 0) return '';
+
+  const { docs, idfMap, bySourcePage } = getIndexedKnowledge();
+  if (docs.length === 0) return '';
+
+  const allQueryTerms = new Set([...kwObj.baseTokens, ...kwObj.expandedTokens]);
+  const asksForOverview = ['مقدمه', 'فهرس', 'محتويات', 'نبذه', 'تعريف'].some((w) =>
+    allQueryTerms.has(w)
+  );
+
+  // Detect strongly targeted guide(s) by core topic hints
+  const targetedSources = new Map();
+  for (const [source, hints] of Object.entries(GUIDE_CORE_TOPICS)) {
+    let hits = 0;
+    for (const h of hints) {
+      const normH = normalizeArabic(h);
+      if (kwObj.baseTokens.includes(normH)) hits += 2;
+      else if (kwObj.expandedTokens.includes(normH)) hits += 1;
+    }
+    if (hits > 0) targetedSources.set(source, hits);
+  }
+
+  // Special combo boost: if query mentions BOTH letter-intent AND Turkey, strongly prefer Turkish letters guide
+  const hasTurkey = allQueryTerms.has('تركيا') || allQueryTerms.has('التركيه') || allQueryTerms.has('تركي');
+  const hasLetters = allQueryTerms.has('خطاب') || allQueryTerms.has('دافع') || allQueryTerms.has('نيه') || allQueryTerms.has('حافز') || allQueryTerms.has('رساله');
+  if (hasTurkey && hasLetters) {
+    targetedSources.set('turkish-scholarship-letters-guide.pdf', 8);
+  }
+
+  const scored = docs
+    .map((doc) => {
       let score = 0;
-      for (const kw of keywords) {
-        if (normalizedTitle.includes(kw)) score += 3;
-        if (normalizedText.includes(kw)) score += 1;
+
+      // IDF-weighted matching in body
+      for (const kw of kwObj.baseTokens) {
+        const idf = idfMap.get(kw) || 1.5;
+        if (doc.wordSet.has(kw)) score += 2.5 * idf;
+        else if (kw.length >= 4 && doc.normText.includes(kw)) score += 1.6 * idf;
+        if (doc.normTitle.includes(kw)) score += 3.0;
       }
-      return { chunk, score };
+
+      for (const kw of kwObj.expandedTokens) {
+        const idf = idfMap.get(kw) || 1.2;
+        if (doc.wordSet.has(kw)) score += 1.2 * idf;
+        else if (kw.length >= 4 && doc.normText.includes(kw)) score += 0.8 * idf;
+        if (doc.normTitle.includes(kw)) score += 1.5;
+      }
+
+      // Bigram/phrase match bonus
+      for (const bg of kwObj.bigrams) {
+        if (doc.normText.includes(bg)) score += 6;
+        if (doc.normTitle.includes(bg)) score += 6;
+      }
+
+      if (score <= 0) return { doc, score: 0 };
+
+      // Matched guide intent boost (especially on substantive content pages)
+      const intentHits = targetedSources.get(doc.source) || 0;
+      if (intentHits > 0) {
+        score += Math.min(18, intentHits * 5);
+      }
+
+      // Penalize cover & TOC pages unless overview was explicitly requested
+      if (doc.isCoverOrToc && !asksForOverview) {
+        score *= 0.35;
+      }
+
+      return { doc, score };
     })
     .filter((x) => x.score > 0)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, limit)
-    .map(
-      (x) =>
-        `• المصدر: ${x.chunk.title} (صفحة ${x.chunk.page})\n${x.chunk.text.slice(0, maxChars)}`
-    );
+    .sort((a, b) => b.score - a.score);
 
-  if (matched.length === 0) return '';
-  return `\n\n[مقتطفات من أدلة منصة مُلم الرسمية ودليل المتطوعين]\n${matched.join('\n\n')}`;
+  if (scored.length === 0) return '';
+
+  const selected = [];
+  const selectedKeys = new Set();
+
+  // Pick top #1 chunk and stitch its adjacent next page if available
+  const topDoc = scored[0].doc;
+  selected.push(topDoc);
+  selectedKeys.add(`${topDoc.source}:${topDoc.page}`);
+
+  const nextDoc = bySourcePage.get(`${topDoc.source}:${topDoc.page + 1}`);
+  if (nextDoc && !selectedKeys.has(`${nextDoc.source}:${nextDoc.page}`) && limit >= 2) {
+    selected.push(nextDoc);
+    selectedKeys.add(`${nextDoc.source}:${nextDoc.page}`);
+  }
+
+  for (const item of scored) {
+    if (selected.length >= limit) break;
+    const key = `${item.doc.source}:${item.doc.page}`;
+    if (!selectedKeys.has(key)) {
+      selected.push(item.doc);
+      selectedKeys.add(key);
+    }
+  }
+
+  const formatted = selected.map(
+    (doc) =>
+      `• المصدر: ${doc.chunk.title} (صفحة ${doc.chunk.page})\n${doc.chunk.text.slice(0, maxChars)}`
+  );
+
+  return `\n\n[مقتطفات من أدلة منصة مُلم الرسمية ودليل المتطوعين]\n${formatted.join('\n\n')}`;
 }
 
 // ─── System Prompt Builder ───────────────────────────────────────────────────
@@ -414,7 +469,11 @@ export async function buildLlamamSystemPrompt(userQueryText, { forTelegram = fal
   const scholarshipContext = buildScholarshipContext(relatedScholarships, { forTelegram });
   const libraryContext = buildLibraryCatalogContext(userQueryText, { forTelegram });
   const faqContext = searchFaqs(userQueryText, 4);
-  const guidesContext = searchGuidesKnowledge(userQueryText, 6, 1100);
+  const guidesContext = searchGuidesKnowledge(
+    userQueryText,
+    forTelegram ? 6 : 7,
+    forTelegram ? 1150 : 1350
+  );
   const channelPostsContext = await searchChannelPosts(userQueryText, 5, 900);
 
   const officialEmailsSummary = OFFICIAL_EMAILS.map(
@@ -433,6 +492,7 @@ export async function buildLlamamSystemPrompt(userQueryText, { forTelegram = fal
     'إذا كان سؤال المستخدم خارج هذا النطاق تماماً (مثل أسئلة البرمجة، الأخبار، أو مواضيع عامة وشخصية)، اعتذر بلطف واختصار باللغة العربية، ووجّه المستخدم لسؤالك عن المنح والدراسة والتطوع في مُلم فقط.\n\n' +
     'تعليمات الدقة والبحث قبل الإجابة (إلزامي):\n' +
     '• راجع بعناية جميع البيانات المرفقة أدناه (قاعدة بيانات المنح، فهرس مكتبة الأدلة PDF، الأسئلة الشائعة، مقتطفات الأدلة، ومنشورات قنوات مُلم الرسمية) قبل أن تجيب.\n' +
+    '• استخرج التفاصيل الدقيقة من مقتطفات الأدلة المرفقة: اذكر الأرقام والنسب والمعدلات والأعمار والخطوات والمستندات المطلوبة والنصائح والأخطاء الشائعة بدقة كما وردت في أدلة مُلم (لا تكتفِ بنصائح عامة سطحية).\n' +
     '• إذا سأل المستخدم عن منحة أو دليل PDF موجود ضمن البيانات المرفقة أو ضمن فهرس مكتبة مُلم، أكّد وجوده بوضوح وقدّم التفاصيل الأساسية وشارك الرابط المباشر للمنحة أو الدليل. لا تقل أبداً إن منحة أو دليلاً غير موجود إذا كان ظاهراً في البيانات المرفقة.\n\n' +
     'معلومات شاملة عن منصة مُلم (احفظها وأجب منها بدقة عند أي سؤال عن المنصة):\n' +
     '• التعريف والنشأة: مُلم (Molim - molim.team) مبادرة طلابية تطوعية عربية 100% ومجانية بالكامل، انطلقت من تجربة شخصية لمجموعة من الشباب الذين حصلوا على قبولات مبدئية ونهائية في منح دراسية مختلفة بهدف جمع الفرص الدراسية والتطوعية الموثوقة في مكان واحد، وصدر الدليل التعريفي الأول لفريق مُلم في نوفمبر 2026.\n' +
