@@ -12,6 +12,23 @@ const SITE_BASE_URL =
   process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, '') || 'https://molim.team';
 const MOLIM_TELEGRAM_CHANNEL_URL = 'https://t.me/Molim_Grants';
 
+const OFFICIAL_GROUPS_REGISTRY = [
+  {
+    id: '-1001897145789',
+    username: 'molim_scholarships',
+    label: 'مناقشة المنح الدراسية',
+    buttonText: '💬 مناقشة المنح الدراسية',
+    url: 'https://t.me/Molim_Scholarships',
+  },
+  {
+    id: '-1003403175614',
+    username: 'molim_turkiye',
+    label: 'مناقشة المنحة التركية 🇹🇷',
+    buttonText: '🇹🇷 مناقشة المنحة التركية',
+    url: 'https://t.me/Molim_Turkiye',
+  },
+];
+
 const MULIMM_INLINE_KEYBOARD = {
   inline_keyboard: [
     [{ text: '📢 قناة مُلم للمنح الدراسية', url: MOLIM_TELEGRAM_CHANNEL_URL }],
@@ -19,13 +36,120 @@ const MULIMM_INLINE_KEYBOARD = {
   ],
 };
 
+function escapeHtml(text) {
+  return String(text || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function getAllowedGroupsConfig() {
+  const raw = process.env.TELEGRAM_ALLOWED_CHAT_IDS?.trim();
+  const allowedIds = new Set();
+  const allowedUsernames = new Set();
+  const displayGroups = [];
+  const seenUrls = new Set();
+
+  const addDisplayGroup = (group) => {
+    if (!group?.url || seenUrls.has(group.url)) return;
+    seenUrls.add(group.url);
+    displayGroups.push({
+      label: group.label,
+      buttonText: group.buttonText,
+      url: group.url,
+    });
+  };
+
+  if (!raw) {
+    for (const g of OFFICIAL_GROUPS_REGISTRY) {
+      allowedIds.add(g.id);
+      allowedUsernames.add(g.username);
+      addDisplayGroup(g);
+    }
+    return { allowedIds, allowedUsernames, displayGroups };
+  }
+
+  const tokens = raw
+    .split(/[\s,]+/)
+    .map((t) => t.trim())
+    .filter(Boolean);
+
+  for (const token of tokens) {
+    const tMeMatch = token.match(/^(?:https?:\/\/)?t\.me\/([A-Za-z0-9_]+)\/?$/i);
+    const normalizedUsername = tMeMatch
+      ? tMeMatch[1]
+      : token.startsWith('@')
+      ? token.slice(1)
+      : null;
+
+    if (normalizedUsername) {
+      const lower = normalizedUsername.toLowerCase();
+      allowedUsernames.add(lower);
+      const known = OFFICIAL_GROUPS_REGISTRY.find((g) => g.username === lower);
+      if (known) {
+        allowedIds.add(known.id);
+        addDisplayGroup(known);
+      } else {
+        addDisplayGroup({
+          label: `@${normalizedUsername}`,
+          buttonText: `💬 @${normalizedUsername}`,
+          url: `https://t.me/${normalizedUsername}`,
+        });
+      }
+      continue;
+    }
+
+    if (/^-?\d+$/.test(token)) {
+      allowedIds.add(token);
+      const known = OFFICIAL_GROUPS_REGISTRY.find((g) => g.id === token);
+      if (known) {
+        allowedUsernames.add(known.username);
+        addDisplayGroup(known);
+      }
+    }
+  }
+
+  if (displayGroups.length === 0) {
+    for (const g of OFFICIAL_GROUPS_REGISTRY) {
+      addDisplayGroup(g);
+    }
+  }
+
+  return { allowedIds, allowedUsernames, displayGroups };
+}
+
+function isAllowedGroup(chat, config) {
+  if (!chat) return false;
+  const chatIdStr = chat.id !== undefined && chat.id !== null ? String(chat.id) : '';
+  if (chatIdStr && config.allowedIds.has(chatIdStr)) return true;
+  if (chat.username && config.allowedUsernames.has(chat.username.toLowerCase())) {
+    return true;
+  }
+  return false;
+}
+
 // ─── Rate Limiting (حماية الرصيد في القروبات العامة) ─────────────────────────
 const RATE_WINDOW_MS = 10 * 60 * 1000; // 10 دقائق
 const USER_MAX_REQUESTS = 6; // 6 أسئلة لكل عضو كل 10 دقائق
 const GROUP_MAX_REQUESTS = 25; // 25 سؤالاً لكل قروب كل 10 دقائق
+const UNAUTHORIZED_COOLDOWN_MS = 60 * 1000; // دقيقة بين ردود التحويل لكل قروب غير رسمي
 const userRateMap = new Map();
 const groupRateMap = new Map();
+const unauthorizedCooldownMap = new Map();
 let lastRateCleanup = Date.now();
+
+function canSendUnauthorizedReply(chatKey) {
+  const now = Date.now();
+  if (unauthorizedCooldownMap.size > 500) {
+    for (const [k, ts] of unauthorizedCooldownMap.entries()) {
+      if (now - ts > UNAUTHORIZED_COOLDOWN_MS) unauthorizedCooldownMap.delete(k);
+    }
+  }
+  const lastSent = unauthorizedCooldownMap.get(chatKey) || 0;
+  if (now - lastSent < UNAUTHORIZED_COOLDOWN_MS) return false;
+  unauthorizedCooldownMap.set(chatKey, now);
+  return true;
+}
 
 function checkRateLimit(map, key, maxRequests) {
   const now = Date.now();
@@ -165,13 +289,47 @@ function shouldRespondInGroup(message, text, botInfo) {
   return matchesWakeWordAndQuestion(text);
 }
 
-const PRIVATE_CHAT_AUTO_REPLY =
-  'أهلاً بك! أنا **لمام**، المساعد الذكي لمنصة مُلم.\n\n' +
-  'عذراً، أنا **لا أرد على الاستفسارات في المحادثات الخاصة**، وأعمل فقط داخل قروبات منصة مُلم على تيليجرام.\n\n' +
-  'لطرح سؤالك في القروب:\n' +
-  '• اذكر كلمة **لمام** أو **ملم** أو **ذكاء ملم** أو **لمّا** مع سؤالك\n' +
-  '• أو اعمل لي منشن `@` أو رد (Reply) على رسالتي\n\n' +
-  'كما يمكنك استخدام لمام مباشرة عبر الموقع:\nhttps://molim.team';
+function buildAllowedGroupsLines(displayGroups) {
+  return displayGroups
+    .map((g) => `• ${escapeHtml(g.label)}: ${g.url}`)
+    .join('\n');
+}
+
+function buildOfficialGroupsKeyboard(displayGroups) {
+  const groupRows = displayGroups.map((g) => [{ text: g.buttonText, url: g.url }]);
+  return {
+    inline_keyboard: [
+      ...groupRows,
+      [
+        { text: '📢 قناة مُلم للمنح', url: MOLIM_TELEGRAM_CHANNEL_URL },
+        { text: '🌐 موقع مُلم', url: SITE_BASE_URL },
+      ],
+    ],
+  };
+}
+
+function buildPrivateChatReply(displayGroups) {
+  return (
+    'أهلاً بك! أنا <b>لمام</b>، المساعد الذكي لمنصة مُلم 🎓\n\n' +
+    'عذراً، أنا <b>لا أرد على الاستفسارات في المحادثات الخاصة</b>، وأعمل فقط داخل القروبات الرسمية لمنصة مُلم على تيليجرام.\n\n' +
+    'انضم إلينا في قروباتنا الرسمية لطرح سؤالك:\n' +
+    `${buildAllowedGroupsLines(displayGroups)}\n\n` +
+    'لطرح سؤالك داخل القروب:\n' +
+    '• اذكر كلمة <b>لمام</b> أو <b>ملم</b> أو <b>ذكاء ملم</b> مع سؤالك\n' +
+    '• أو اعمل لي منشن <code>@</code> أو رد (Reply) على رسالتي\n\n' +
+    `كما يمكنك استخدام لمام مباشرة عبر الموقع:\n${SITE_BASE_URL}`
+  );
+}
+
+function buildUnauthorizedGroupReply(displayGroups) {
+  return (
+    'أهلاً بكم! أنا <b>لمام</b>، المساعد الذكي لمنصة مُلم 🎓\n\n' +
+    'عذراً، أنا <b>لا أرد على الاستفسارات في هذا القروب</b>، وأعمل حصرياً داخل القروبات الرسمية لمنصة مُلم فقط.\n\n' +
+    'للاستفادة من لمام وطرح أسئلتك حول المنح الدراسية، انضم إلينا في قروباتنا الرسمية:\n' +
+    `${buildAllowedGroupsLines(displayGroups)}\n\n` +
+    `كما يمكنك التحدث معي مباشرة عبر الموقع:\n${SITE_BASE_URL}`
+  );
+}
 
 const GROUP_HELP_REPLY =
   'أهلاً بكم! أنا **لمام**، المساعد الذكي لمنصة مُلم.\n\n' +
@@ -211,7 +369,9 @@ async function sendTelegramReply(
   text,
   replyToMessageId,
   messageThreadId = null,
-  includeButtons = true
+  includeButtons = true,
+  customKeyboard = null,
+  parseMode = 'Markdown'
 ) {
   const chunks = splitTelegramMessage(text);
   for (let i = 0; i < chunks.length; i++) {
@@ -222,14 +382,21 @@ async function sendTelegramReply(
       disable_web_page_preview: true,
       ...(messageThreadId ? { message_thread_id: messageThreadId } : {}),
       ...(i === 0 && replyToMessageId ? { reply_to_message_id: replyToMessageId } : {}),
-      ...(includeButtons && isLast ? { reply_markup: MULIMM_INLINE_KEYBOARD } : {}),
+      ...(includeButtons && isLast
+        ? { reply_markup: customKeyboard || MULIMM_INLINE_KEYBOARD }
+        : {}),
     };
+
+    if (!parseMode) {
+      await telegramApi(token, 'sendMessage', basePayload);
+      continue;
+    }
 
     const res = await telegramApi(token, 'sendMessage', {
       ...basePayload,
-      parse_mode: 'Markdown',
+      parse_mode: parseMode,
     });
-    // إذا فشل تنسيق Markdown بسبب رموز غير مغلقة، أعد الإرسال كنص عادي
+    // إذا فشل تنسيق Markdown/HTML بسبب رموز غير مغلقة، أعد الإرسال كنص عادي
     if (!res.ok) {
       await telegramApi(token, 'sendMessage', basePayload);
     }
@@ -273,10 +440,41 @@ export async function POST(req) {
     }
 
     const botInfo = await getBotInfo(token);
+    const groupsConfig = getAllowedGroupsConfig();
 
-    // المحادثات الخاصة: رد تلقائي ثابت بدون تشغيل الذكاء الاصطناعي
+    // المحادثات الخاصة: رد تلقائي ثابت مع روابط القروبات الرسمية بدون تشغيل الذكاء الاصطناعي
     if (message.chat?.type === 'private') {
-      await sendTelegramReply(token, chatId, PRIVATE_CHAT_AUTO_REPLY, null);
+      await sendTelegramReply(
+        token,
+        chatId,
+        buildPrivateChatReply(groupsConfig.displayGroups),
+        null,
+        null,
+        true,
+        buildOfficialGroupsKeyboard(groupsConfig.displayGroups),
+        'HTML'
+      );
+      return Response.json({ ok: true });
+    }
+
+    // القروبات خارج القائمة الرسمية: البقاء في القروب والرد برسالة توجيهية دعائية عند التنبيه فقط
+    if (!isAllowedGroup(message.chat, groupsConfig)) {
+      const isHelpCmd =
+        /^\/(start|help)(?:@\S+)?$/i.test(rawText) &&
+        isBotMentioned(message, rawText, botInfo.username);
+      const triggered = isHelpCmd || shouldRespondInGroup(message, rawText, botInfo);
+      if (triggered && canSendUnauthorizedReply(String(chatId))) {
+        await sendTelegramReply(
+          token,
+          chatId,
+          buildUnauthorizedGroupReply(groupsConfig.displayGroups),
+          message.message_id,
+          threadId,
+          true,
+          buildOfficialGroupsKeyboard(groupsConfig.displayGroups),
+          'HTML'
+        );
+      }
       return Response.json({ ok: true });
     }
 
