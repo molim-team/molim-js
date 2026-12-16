@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { Resend } from "resend";
 import { db } from "@/lib/firebase";
+import { fetchFirestoreUserEmailsAdmin, getFirebaseServiceAccount } from "@/lib/firebaseAdmin";
 import { collection, query, where, getDocs } from "firebase/firestore";
 
 
@@ -43,17 +44,22 @@ export async function POST(request) {
   try {
     const { scholarship } = await request.json();
 
-    const usersRef = collection(db, "users");
-    const q = query(usersRef, where("notifyOnNewScholarship", "==", true));
-    const snapshot = await getDocs(q);
+    let emails = [];
+    if (getFirebaseServiceAccount()) {
+      const { subscriberEmails } = await fetchFirestoreUserEmailsAdmin();
+      emails = subscriberEmails;
+    } else {
+      const usersRef = collection(db, "users");
+      const q = query(usersRef, where("notifyOnNewScholarship", "==", true));
+      const snapshot = await getDocs(q);
+      emails = snapshot.docs.map((d) => d.data().email).filter(Boolean);
+    }
 
-    if (snapshot.empty) {
+    if (emails.length === 0) {
       return NextResponse.json({ message: "لا يوجد مشتركون" }, {
         headers: { 'Access-Control-Allow-Origin': 'https://molim.team' }
       });
     }
-
-    const emails = snapshot.docs.map((d) => d.data().email).filter(Boolean);
 
     const results = await Promise.allSettled(
       emails.map((email) =>

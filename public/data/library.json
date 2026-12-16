@@ -1,0 +1,174 @@
+{
+  "categories": [
+    {
+      "id": "all",
+      "label": "كل الأدلة",
+      "iconName": "LayoutGrid",
+      "accent": "text-slate-700 dark:text-slate-200",
+      "bg": "bg-slate-100 dark:bg-white/10"
+    },
+    {
+      "id": "apply",
+      "label": "التقديم والمنح",
+      "iconName": "GraduationCap",
+      "accent": "text-[#ff4500]",
+      "bg": "bg-[#ff4500]/10"
+    },
+    {
+      "id": "tests",
+      "label": "الاختبارات الدولية",
+      "iconName": "Languages",
+      "accent": "text-sky-600 dark:text-sky-400",
+      "bg": "bg-sky-500/10"
+    },
+    {
+      "id": "writing",
+      "label": "الكتابة الأكاديمية",
+      "iconName": "PenLine",
+      "accent": "text-emerald-600 dark:text-emerald-400",
+      "bg": "bg-emerald-500/10"
+    },
+    {
+      "id": "molim",
+      "label": "تعرّف على مُلم",
+      "iconName": "Users",
+      "accent": "text-[#1a3a6e] dark:text-sky-300",
+      "bg": "bg-[#1a3a6e]/10 dark:bg-white/10"
+    }
+  ],
+  "guides": [
+    {
+      "id": "scholarship-application",
+      "title": "الدليل الشامل للتقديم على المنح",
+      "description": "كل ما تحتاج معرفته للتقديم على المنح الدراسية خطوة بخطوة — من اختيار المنحة المناسبة، إلى إعداد الملف، حتى متابعة النتائج.",
+      "category": "apply",
+      "tag": "الخطوة الأولى",
+      "iconName": "ScrollText",
+      "filePath": "/scholarship-application-guide.pdf",
+      "fileName": "الدليل الشامل للتقديم على المنح.pdf",
+      "available": true,
+      "featured": 1
+    },
+    {
+      "id": "turkish-scholarship",
+      "title": "الدليل الشامل للمنحة التركية",
+      "description": "كل ما تحتاج معرفته عن المنحة التركية — من شروط التقديم والمستندات المطلوبة إلى مراحل القبول ونصائح لزيادة فرصك.",
+      "category": "apply",
+      "tag": "منحة تركيا",
+      "iconName": "Globe2",
+      "filePath": "/turkish-scholarship-guide.pdf",
+      "fileName": "الدليل الشامل للمنحة التركية.pdf",
+      "available": true
+    },
+    {
+      "id": "turkish-letters",
+      "title": "دليل خطابات المنحة التركية",
+      "description": "دليل متكامل لكتابة خطابات المنحة التركية بما في ذلك خطاب النية وخطاب الدافع، مع نماذج وأمثلة عملية لزيادة فرص القبول.",
+      "category": "apply",
+      "tag": "منحة تركيا",
+      "iconName": "FileText",
+      "filePath": "/turkish-scholarship-letters-guide.pdf",
+      "fileName": "دليل خطابات المنحة التركية.pdf",
+      "available": true
+    },
+    {
+      "id": "toefl",
+      "title": "الدليل الشامل لاختبار التوفل TOEFL",
+      "description": "خطة تحضير شاملة لاختبار التوفل تغطي أقسام الكتابة والقراءة والاستماع والمحادثة.",
+      "category": "tests",
+      "tag": "لغة إنجليزية",
+      "iconName": "Languages",
+      "filePath": "/toefl-guide.pdf",
+      "fileName": "الدليل الشامل لإختبار التوفل TOEFL.pdf",
+      "available": true
+    },
+    {
+      "id": "ielts",
+      "title": "الدليل الشامل لاختبار الايلتس IELTS",
+      "description": "استراتيجيات وإرشادات عملية للتحضير لاختبار الايلتس وتحقيق الدرجة المطلوبة.",
+      "category": "tests",
+      "tag": "لغة إنجليزية",
+      "iconName": "Languages",
+      "filePath": "/ielts-guide.pdf",
+      "fileName": "الدليل الشامل لإختبار الايلتس IELTS.pdf",
+      "available": true
+    },
+    {
+      "id": "sat",
+      "title": "الدليل الشامل لإختبار السات SAT",
+      "description": "دليلك للتحضير لاختبار السات بفعالية، يشمل أقسام القراءة والكتابة والرياضيات.",
+      "category": "tests",
+      "tag": "قبول جامعي",
+      "iconName": "BookOpenCheck",
+      "filePath": "/sat-guide.pdf",
+      "fileName": "الدليل الشامل لإختبار السات SAT.pdf",
+      "available": true
+    },
+    {
+      "id": "csca",
+      "title": "الدليل الشامل لإختبار CSCA للمنح الصينية",
+      "description": "دليلك الشامل للتحضير لاختبار CSCA المطلوب للتقديم على المنح الدراسية الصينية.",
+      "category": "tests",
+      "tag": "منح الصين",
+      "iconName": "Globe2",
+      "filePath": "/csca-guide.pdf",
+      "fileName": "الدليل الشامل لإختبار CSCA للمنح الصينية.pdf",
+      "available": true
+    },
+    {
+      "id": "cv",
+      "title": "الدليل الشامل لكتابة السيرة الذاتية (CV)",
+      "description": "قالب وإرشادات لبناء سيرة ذاتية احترافية تناسب متطلبات المنح الدراسية الدولية.",
+      "category": "writing",
+      "tag": "أساسي",
+      "iconName": "NotebookPen",
+      "filePath": "/cv-guide.pdf",
+      "fileName": "الدليل الشامل لكتابة السيرة الذاتية (CV).pdf",
+      "available": true,
+      "featured": 2
+    },
+    {
+      "id": "recommendation-letter",
+      "title": "الدليل الشامل لكتابة خطاب التوصية",
+      "description": "كيف تكتب خطاب توصية قوي وما الذي يجب أن يتضمنه لزيادة فرص قبولك.",
+      "category": "writing",
+      "tag": "أساسي",
+      "iconName": "PenLine",
+      "filePath": "/recommendation-letter-guide.pdf",
+      "fileName": "الدليل الشامل لكتابة خطاب التوصية.pdf",
+      "available": true,
+      "featured": 3
+    },
+    {
+      "id": "recommendation-samples",
+      "title": "نماذج لخطاب التوصية",
+      "description": "مجموعة نماذج جاهزة لخطابات التوصية تساعدك على البدء وصياغة خطابك الخاص بسهولة.",
+      "category": "writing",
+      "tag": "نماذج جاهزة",
+      "iconName": "Files",
+      "filePath": "/recommendation-letter-samples.pdf",
+      "fileName": "نماذج لخطاب التوصية.pdf",
+      "available": true
+    },
+    {
+      "id": "motivation-letter",
+      "title": "الدليل الشامل لكتابة خطاب الحافز",
+      "description": "تعلّم كيف تكتب خطاب حافز يلفت الانتباه ويعكس شخصيتك وأهدافك بوضوح.",
+      "category": "writing",
+      "tag": "قريبًا",
+      "iconName": "PenLine",
+      "available": false
+    },
+    {
+      "id": "team-intro",
+      "title": "الدليل التعريفي لفريق مُلم",
+      "description": "تعرّف على فريق مُلم، رؤيته، وأهدافه، وكيف يمكنك أن تكون جزءًا من رحلته في دعم الطلاب.",
+      "category": "molim",
+      "tag": "من نحن",
+      "iconName": "Users",
+      "filePath": "/team-intro-guide.pdf",
+      "fileName": "الدليل التعريفي لفريق ملم.pdf",
+      "available": true
+    }
+  ]
+}

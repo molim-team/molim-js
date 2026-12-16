@@ -7,6 +7,7 @@ export default function robots() {
         disallow: [
           '/admin.amr.a9el',
           '/dashboard.a9el.amr',
+          '/hq.molim.a9el',
           '/verify',
           '/login',
           '/register',

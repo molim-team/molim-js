@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import CustomSelect from '@/components/ui/CustomSelect';
 
 export default function Dashboard() {
   const [formData, setFormData] = useState({
@@ -25,8 +26,7 @@ export default function Dashboard() {
     'شهادة إداري الشهر': 'Manager of the Month Certificate',
   };
 
-  const handleCertTypeChange = (e) => {
-    const value = e.target.value;
+  const handleCertTypeChange = (value) => {
     if (value === '__custom__') {
       setFormData({ ...formData, cert_type: '', cert_typeEn: '', certTypeKey: 'custom' });
     } else {
@@ -114,18 +114,20 @@ export default function Dashboard() {
         {/* نوع الشهادة */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
           <label style={{ fontWeight: '600', fontSize: '14px', color: '#333' }}>نوع الشهادة</label>
-          <select
+          <CustomSelect
             value={isCustom ? '__custom__' : formData.cert_type}
             onChange={handleCertTypeChange}
-            style={inputStyle}
-          >
-            <option value="شهادة تطوع">شهادة تطوع</option>
-            <option value="شهادة خبرة">شهادة خبرة</option>
-            <option value="شهادة مشاركة">شهادة مشاركة</option>
-            <option value="شهادة متطوع الشهر">شهادة متطوع الشهر</option>
-            <option value="شهادة إداري الشهر">شهادة إداري الشهر</option>
-            <option value="__custom__">(عنوان حر)</option>
-          </select>
+            searchable={false}
+            ariaLabel="نوع الشهادة"
+            options={[
+              { value: 'شهادة تطوع', label: 'شهادة تطوع' },
+              { value: 'شهادة خبرة', label: 'شهادة خبرة' },
+              { value: 'شهادة مشاركة', label: 'شهادة مشاركة' },
+              { value: 'شهادة متطوع الشهر', label: 'شهادة متطوع الشهر' },
+              { value: 'شهادة إداري الشهر', label: 'شهادة إداري الشهر' },
+              { value: '__custom__', label: '(عنوان حر)' },
+            ]}
+          />
         </div>
 
         {/* حقول العنوان الحر عند اختيار النوع المخصص */}
@@ -220,17 +222,19 @@ export default function Dashboard() {
   <label style={{ fontWeight: '600', fontSize: '14px', color: '#333' }}>
     Certificate Type (English)
   </label>
-  <select
+  <CustomSelect
     value={formData.cert_typeEn}
-    onChange={(e) => setFormData({ ...formData, cert_typeEn: e.target.value })}
-    style={{ ...inputStyle, direction: 'ltr' }}
-  >
-    <option value="Volunteer Certificate">Volunteer Certificate</option>
-    <option value="Experience Certificate">Experience Certificate</option>
-    <option value="Participation Certificate">Participation Certificate</option>
-    <option value="Volunteer of the Month Certificate">Volunteer of the Month Certificate</option>
-    <option value="Manager of the Month Certificate">Manager of the Month Certificate</option>
-  </select>
+    onChange={(val) => setFormData({ ...formData, cert_typeEn: val })}
+    searchable={false}
+    ariaLabel="Certificate Type (English)"
+    options={[
+      { value: 'Volunteer Certificate', label: 'Volunteer Certificate' },
+      { value: 'Experience Certificate', label: 'Experience Certificate' },
+      { value: 'Participation Certificate', label: 'Participation Certificate' },
+      { value: 'Volunteer of the Month Certificate', label: 'Volunteer of the Month Certificate' },
+      { value: 'Manager of the Month Certificate', label: 'Manager of the Month Certificate' },
+    ]}
+  />
 </div>
 )}
 

@@ -1,4 +1,4 @@
-import { Cairo, Tajawal } from 'next/font/google';
+import { IBM_Plex_Sans_Arabic } from 'next/font/google';
 import { FavoritesProvider } from '../lib/context/FavoritesContext';
 import Header from '../components/Header';
 import Footer from '../components/Footer';
@@ -7,18 +7,16 @@ import ScrollToTop from '../components/ScrollToTop';
 import { GoogleAnalytics } from '@next/third-parties/google';
 import Script from 'next/script';
 import './globals.css';
+import '../styles/tokens.css';
+import '../styles/components.css';
+import '../styles/scholarships.css';
+import '../styles/majors.css';
+import '../styles/volunteer.css';
 
-const cairo = Cairo({
-  subsets: ['arabic'],
-  weight: ['400', '600', '700', '900'],
-  variable: '--font-cairo',
-  display: 'swap',
-});
-
-const tajawal = Tajawal({
-  subsets: ['arabic'],
-  weight: ['400', '700', '900'],
-  variable: '--font-tajawal',
+const ibmPlexSansArabic = IBM_Plex_Sans_Arabic({
+  subsets: ['arabic', 'latin'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-sans-arabic',
   display: 'swap',
 });
 
@@ -38,14 +36,14 @@ export const metadata = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="ar" dir="rtl">
-      <body className={`${cairo.variable} ${tajawal.variable}`}>
+    <html lang="ar" dir="rtl" className={ibmPlexSansArabic.variable}>
+      <body className={`${ibmPlexSansArabic.className} antialiased`}>
         <FavoritesProvider>
           <Header />
           <main className="main-content-wrapper">
             {children}
           </main>
-          <div style={{ display: 'none' }}><LlamamBot /></div>
+          <LlamamBot />
           <Footer />
         </FavoritesProvider>
         <ScrollToTop />
@@ -68,4 +66,4 @@ export default function RootLayout({ children }) {
       </body>
     </html>
   );
-}Header
+}

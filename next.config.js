@@ -9,7 +9,11 @@ const nextConfig = {
       },
     ],
   },
-  allowedDevOrigins: ["192.168.8.21"],
+  allowedDevOrigins: [
+    "192.168.8.21",
+    "*.trycloudflare.com",
+    "operational-committees-start-zones.trycloudflare.com",
+  ],
   serverExternalPackages: [
     '@sparticuz/chromium',
     'puppeteer-core'

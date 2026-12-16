@@ -7,9 +7,17 @@ import nodemailer from 'nodemailer';
 import { PDFDocument, rgb, StandardFonts } from 'pdf-lib';
 import { generateArabicCertPDF } from '@/lib/generateCertPDF';
 import fontkit from '@pdf-lib/fontkit';
-import { supabase } from '@/lib/supabase';
+import { getSupabase } from '@/lib/supabase';
 export const maxDuration = 60;
 export const dynamic = "force-dynamic"
+
+/*
+ * Supabase يُنشأ عند الطلب فقط (lazy) حتى لا يفشل `next build`
+ * عندما تكون متغيرات البيئة غير مضبوطة على جهاز البناء.
+ */
+const supabase = {
+  from: (...args) => getSupabase().from(...args),
+};
 
 const ADMIN_TOKEN = process.env.CERT_ADMIN_TOKEN;
 
@@ -22,11 +30,20 @@ function sanitizeEmailSubject(str) {
 // ─── استنتاج مفتاح النوع من نص الشهادة (عربي أو إنجليزي) ────────────────────
 function resolveCertType(cert_type, certTypeKey) {
   if (certTypeKey === 'custom') return 'custom';
+  if (
+    certTypeKey === 'recommendation-scholarship' ||
+    certTypeKey === 'recommendation-job' ||
+    certTypeKey === 'recommendation'
+  ) {
+    return 'recommendation';
+  }
+  if (certTypeKey === 'manager-of-month' || certTypeKey === 'volunteer-of-month') return 'volunteer-of-month';
   const val = (cert_type || '').toLowerCase();
+  if (val.includes('توصية') || val.includes('recommendation')) return 'recommendation';
   if (val.includes('مشاركة') || val.includes('participation')) return 'participation';
   if (val.includes('خبرة')   || val.includes('experience'))    return 'experience';
   if (val.includes('متطوع الشهر') || val.includes('volunteer of the month')) return 'volunteer-of-month';
-  if (val.includes('إداري الشهر') || val.includes('اداري الشهر') || val.includes('manager of the month')) return 'volunteer-of-month';
+  if (val.includes('إداري الشهر') || val.includes('اداري الشهر') || val.includes('manager of the month') || val.includes('administrator of the month')) return 'volunteer-of-month';
   return 'volunteer'; // تطوع أو أي قيمة أخرى
 }
 
@@ -58,6 +75,8 @@ function getTemplatePath(type) {
       return path.resolve(process.cwd(), 'public/templates/experience-bg.png');
     case 'volunteer-of-month':
       return path.resolve(process.cwd(), 'public/templates/volunteer-of-month-bg.png');
+    case 'recommendation':
+      return path.resolve(process.cwd(), 'public/templates/recommendation-en-bg.png');
     case 'custom':
       return path.resolve(process.cwd(), 'public/templates/custom-bg.png');
     case 'volunteer':
@@ -137,9 +156,124 @@ function drawCenteredEn(page, text, font, size, y, color, pageW) {
   });
 }
 
+// ─── بناء PDF رسالة التوصية الإنجليزية (A4 عمودي) ─────────────────────────────
+async function buildEnglishRecommendationPDF(pdfDoc, qrCodeBuffer, data) {
+  const { certificateTextEn, certId } = data;
+
+  const PAGE_WIDTH = 595;
+  const PAGE_HEIGHT = 842;
+  const TEXT_COLOR = rgb(0.12, 0.14, 0.18);
+  const MUTED_COLOR = rgb(0.35, 0.38, 0.43);
+
+  const regularFont = await pdfDoc.embedFont(StandardFonts.Helvetica);
+  const boldFont = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+
+  const imagePath = getTemplatePath('recommendation');
+  const imageBytes = fs.readFileSync(imagePath);
+
+  const page = pdfDoc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
+  const embeddedImage = await pdfDoc.embedPng(imageBytes);
+  page.drawImage(embeddedImage, { x: 0, y: 0, width: PAGE_WIDTH, height: PAGE_HEIGHT });
+
+  // QR code centered & lower above navy footer bar
+  const embeddedQr = await pdfDoc.embedPng(qrCodeBuffer);
+  const qrSize = 62;
+  page.drawImage(embeddedQr, {
+    x: (PAGE_WIDTH - qrSize) / 2,
+    y: 88,
+    width: qrSize,
+    height: qrSize,
+  });
+
+  if (certId) {
+    const idSize = 8;
+    const idWidth = boldFont.widthOfTextAtSize(certId, idSize);
+    page.drawText(certId, {
+      x: (PAGE_WIDTH - idWidth) / 2,
+      y: 76,
+      size: idSize,
+      font: boldFont,
+      color: MUTED_COLOR,
+    });
+  }
+
+  const MARGIN_X = 54;
+  const MAX_WIDTH = PAGE_WIDTH - MARGIN_X * 2;
+  const MIN_Y = 235; // Stay cleanly above signature & stamp area
+
+  const dateObj = new Date();
+  const formattedDate = `Date: ${dateObj.toLocaleDateString('en-US', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+  })}`;
+
+  // Date line (lowered cleanly below logo & title)
+  page.drawText(formattedDate, {
+    x: MARGIN_X,
+    y: 652,
+    size: 10.5,
+    font: regularFont,
+    color: MUTED_COLOR,
+  });
+
+  // Salutation
+  page.drawText('To Whom It May Concern,', {
+    x: MARGIN_X,
+    y: 624,
+    size: 12,
+    font: boldFont,
+    color: rgb(0.08, 0.1, 0.14),
+  });
+
+  // Body paragraphs with **bold** and line-break support
+  const BODY_FONT_SIZE = 10.8;
+  const LINE_HEIGHT = 17.5;
+  const PARAGRAPH_GAP = 10;
+
+  const sanitizeWinAnsi = (str) =>
+    String(str || '')
+      .replace(/[\u2018\u2019]/g, "'")
+      .replace(/[\u201C\u201D]/g, '"')
+      .replace(/[\u2013\u2014]/g, '-')
+      .replace(/\u2026/g, '...')
+      .replace(/[^\x09\x0A\x0D\x20-\x7E\xA0-\xFF]/g, '');
+
+  const paragraphs = sanitizeWinAnsi(certificateTextEn)
+    .replace(/\r\n/g, '\n')
+    .split(/\n+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  let currentY = 598;
+
+  for (const para of paragraphs) {
+    const lines = wrapEnglishText(para, regularFont, boldFont, BODY_FONT_SIZE, MAX_WIDTH);
+    for (const lineSegs of lines) {
+      if (currentY < MIN_Y) break;
+      let currentX = MARGIN_X;
+      for (const seg of lineSegs) {
+        const segFont = seg.bold ? boldFont : regularFont;
+        const segW = segFont.widthOfTextAtSize(seg.text, BODY_FONT_SIZE);
+        page.drawText(seg.text, {
+          x: currentX,
+          y: currentY,
+          size: BODY_FONT_SIZE,
+          font: segFont,
+          color: TEXT_COLOR,
+        });
+        currentX += segW;
+      }
+      currentY -= LINE_HEIGHT;
+    }
+    currentY -= PARAGRAPH_GAP;
+    if (currentY < MIN_Y) break;
+  }
+}
+
 // ─── بناء PDF الإنجليزي 
 async function buildEnglishPDF(pdfDoc, customFont, qrCodeBuffer, data, type) {
-  const { nameEn, cert_typeEn, certificateTextEn } = data;
+  const { nameEn, cert_typeEn, certificateTextEn, certId } = data;
 
   const PAGE_WIDTH = 1000;
   const PAGE_HEIGHT = 700;
@@ -157,26 +291,39 @@ async function buildEnglishPDF(pdfDoc, customFont, qrCodeBuffer, data, type) {
   page.drawImage(embeddedImage, { x: 0, y: 0, width: PAGE_WIDTH, height: PAGE_HEIGHT });
 
   const embeddedQr = await pdfDoc.embedPng(qrCodeBuffer);
-  page.drawImage(embeddedQr, { x: 440, y: 40, width: 120, height: 120 });
+  page.drawImage(embeddedQr, { x: 452, y: 56, width: 96, height: 96 });
 
-  // إضافة تاريخ الإصدار تحت الباركود الإنجليزي
-    const dateObj = new Date();
-    const formattedDate = `Date of Issue: ${dateObj.toLocaleDateString('en-US', {
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric'
-    })}`;
-    
-    const dateTextSize = 10;
-    const dateTextWidth = customFont.widthOfTextAtSize(formattedDate, dateTextSize);
-
-    page.drawText(formattedDate, {
-        x: 500 - (dateTextWidth / 2),
-        y: 30,
-        size: dateTextSize,
-        font: customFont,
-        color: TEXT_COLOR,
+  // رقم الشهادة الرسمي تحت الباركود
+  if (certId) {
+    const idSize = 10;
+    const idWidth = boldFont.widthOfTextAtSize(certId, idSize);
+    page.drawText(certId, {
+      x: 500 - (idWidth / 2),
+      y: 41,
+      size: idSize,
+      font: boldFont,
+      color: rgb(0.12, 0.14, 0.18),
     });
+  }
+
+  // إضافة تاريخ الإصدار تحت رقم الشهادة
+  const dateObj = new Date();
+  const formattedDate = `Date of Issue: ${dateObj.toLocaleDateString('en-US', {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric'
+  })}`;
+  
+  const dateTextSize = 9.5;
+  const dateTextWidth = customFont.widthOfTextAtSize(formattedDate, dateTextSize);
+
+  page.drawText(formattedDate, {
+      x: 500 - (dateTextWidth / 2),
+      y: 26,
+      size: dateTextSize,
+      font: customFont,
+      color: TEXT_COLOR,
+  });
  
   // عنوان الشهادة
   drawCenteredEn(page, cert_typeEn, customFont, 32, 530, TEXT_COLOR, PAGE_WIDTH);
@@ -333,13 +480,15 @@ export async function POST(request) {
     }
 
     // ── تحقق من حدود الطول ──
+    const isRecommendation = type === 'recommendation';
+    const maxBodyLength = isRecommendation ? 3000 : 1000;
     if (
       (name && name.length > 100) ||
       (nameEn && nameEn.length > 100) ||
       (cert_type && cert_type.length > 100) ||
       (cert_typeEn && cert_typeEn.length > 100) ||
-      (certificateText && certificateText.length > 1000) ||
-      (certificateTextEn && certificateTextEn.length > 1000)
+      (certificateText && certificateText.length > maxBodyLength) ||
+      (certificateTextEn && certificateTextEn.length > maxBodyLength)
     ) {
       return NextResponse.json({ error: 'أحد الحقول تجاوز الحد الأقصى المسموح للطول.' }, {
         status: 400,
@@ -368,24 +517,33 @@ export async function POST(request) {
       cert_type,
       certificateText,
       qrCodeBase64,
-      type,   
+      type,
+      certId,
     });
 
     // ── بناء PDF الإنجليزي (pdf-lib) ──
     const pdfDocEn = await PDFDocument.create();
-    pdfDocEn.registerFontkit(fontkit);
-    const fontPath = path.resolve(process.cwd(), 'public/fonts/Cairo-Regular.ttf');
-    const fontBytesEn = fs.readFileSync(fontPath);
-    const customFontEn = await pdfDocEn.embedFont(fontBytesEn);
     const qrBufferEn = await QRCode.toBuffer(verifyUrl, { width: 120, margin: 1 });
 
-    await buildEnglishPDF(
-      pdfDocEn,
-      customFontEn,
-      qrBufferEn,
-      { nameEn, cert_typeEn, certificateTextEn },
-      type,  
-    );
+    if (isRecommendation) {
+      await buildEnglishRecommendationPDF(pdfDocEn, qrBufferEn, {
+        certificateTextEn,
+        certId,
+      });
+    } else {
+      pdfDocEn.registerFontkit(fontkit);
+      const fontPath = path.resolve(process.cwd(), 'public/fonts/Cairo-Regular.ttf');
+      const fontBytesEn = fs.readFileSync(fontPath);
+      const customFontEn = await pdfDocEn.embedFont(fontBytesEn);
+
+      await buildEnglishPDF(
+        pdfDocEn,
+        customFontEn,
+        qrBufferEn,
+        { nameEn, cert_typeEn, certificateTextEn, certId },
+        type,
+      );
+    }
 
     const pdfBytesEn = await pdfDocEn.save();
 
@@ -396,10 +554,10 @@ export async function POST(request) {
                 { 
                     id: certId,
                     name: name, 
+                    email: email,
                     cert_type: cert_type, 
                     certificate_text: certificateText,
-                    issue_date: new
-                    Date().toISOString()
+                    issue_date: new Date().toISOString()
                 }
             ]);
 
@@ -425,15 +583,19 @@ export async function POST(request) {
     await transporter.sendMail({
       from: '"فريق مُلم التطوعي" <molim.team@gmail.com>',
       to: email,
-      subject: `${sanitizeEmailSubject(cert_type)} معتمدة - ${sanitizeEmailSubject(name)}`,
-      text: `مرحباً ${name}،\n\nيسعدنا تقديم شهادتك التطوعية من فريق مُلِم.\n\nرابط التحقق:\n${verifyUrl}`,
+      subject: isRecommendation
+        ? `${sanitizeEmailSubject(cert_type)} معتمد - ${sanitizeEmailSubject(name)}`
+        : `${sanitizeEmailSubject(cert_type)} معتمدة - ${sanitizeEmailSubject(name)}`,
+      text: isRecommendation
+        ? `مرحباً ${name}،\n\nيسعدنا تقديم خطاب التوصية الرسمي المعتمد من فريق مُلِم باللغتين العربية والإنجليزية.\n\nرابط التحقق الرسمي:\n${verifyUrl}`
+        : `مرحباً ${name}،\n\nيسعدنا تقديم شهادتك التطوعية من فريق مُلِم.\n\nرابط التحقق:\n${verifyUrl}`,
       attachments: [
         {
-          filename: `Certificate-AR-${name}.pdf`,
+          filename: isRecommendation ? `Recommendation-AR-${name}.pdf` : `Certificate-AR-${name}.pdf`,
           content: Buffer.from(pdfBytes),
         },
         {
-          filename: `Certificate-EN-${nameEn}.pdf`,
+          filename: isRecommendation ? `Recommendation-EN-${nameEn}.pdf` : `Certificate-EN-${nameEn}.pdf`,
           content: Buffer.from(pdfBytesEn),
         },
       ],

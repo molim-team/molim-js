@@ -124,7 +124,7 @@ export default function ServicesClient({ scholarships }) {
         {activeTab === 'scholarships' && (
           <div className="scholarships-tab fade-in">
             <div className="process-explanation">
-              <h2>ماذا نقدم لك عند التقديم على المنحة عبر "ملم"؟</h2>
+              <h2>ماذا نقدم لك عند التقديم على المنحة عبر &quot;ملم&quot;؟</h2>
               <ul className="process-list">
                 <li><span>1</span> تجهيز ملف التقديم كاملاً.</li>
                 <li><span>2</span> مراجعة الوثائق والمستندات المطلوبة للمنحة للتأكد من صحتها.</li>

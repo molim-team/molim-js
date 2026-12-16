@@ -50,15 +50,17 @@ export async function POST(req) {
       fullName,
       email,
       phone,
+      countryCode,
       nationality,
-      volunteerFields, // Array
+      residence,
+      department,
       skills, // Array
-      otherSkills,
       experience,
       previousVolunteering,
       reasonToVolunteer,
       weeklyHours,
       telegramLink,
+      subscribedChannel,
       socialLinks,
       notes,
       honeypot
@@ -74,15 +76,22 @@ export async function POST(req) {
     }
 
     // 2. Basic Server-side Validation
-    if (!fullName || !email || !phone || !nationality || !volunteerFields || volunteerFields.length === 0 || !skills || skills.length === 0 || !experience || !previousVolunteering || !reasonToVolunteer || !weeklyHours || !telegramLink) {
+    if (!fullName || !email || !phone || !countryCode || !nationality || !residence || !department || !Array.isArray(skills) || !experience || !previousVolunteering || !reasonToVolunteer || !weeklyHours || !telegramLink || subscribedChannel !== true) {
       return NextResponse.json({ error: 'يرجى تعبئة جميع الحقول المطلوبة' }, {
         status: 400,
         headers: { 'Access-Control-Allow-Origin': 'https://molim.team' }
       });
     }
 
-    if (volunteerFields.length > 2) {
-      return NextResponse.json({ error: 'يمكنك اختيار مجالين كحد أقصى للتطوع' }, {
+    if (typeof department !== 'string' || department.trim().length === 0) {
+      return NextResponse.json({ error: 'يرجى اختيار القسم الذي ترغب بالانضمام إليه' }, {
+        status: 400,
+        headers: { 'Access-Control-Allow-Origin': 'https://molim.team' }
+      });
+    }
+
+    if (skills.length === 0) {
+      return NextResponse.json({ error: 'يرجى اختيار مهارة واحدة على الأقل' }, {
         status: 400,
         headers: { 'Access-Control-Allow-Origin': 'https://molim.team' }
       });
@@ -103,6 +112,33 @@ export async function POST(req) {
       });
     }
 
+    const phoneDigits = String(phone).replace(/\D/g, '');
+    if (!/^\+\d{1,4}$/.test(String(countryCode)) || phoneDigits.length < 6 || phoneDigits.length > 15) {
+      return NextResponse.json({ error: 'صيغة رقم الهاتف أو رمز الدولة غير صحيحة' }, {
+        status: 400,
+        headers: { 'Access-Control-Allow-Origin': 'https://molim.team' }
+      });
+    }
+
+    const telegramHandle = String(telegramLink)
+      .trim()
+      .replace(/^https?:\/\//i, '')
+      .replace(/^t\.me\//i, '')
+      .replace(/^@/, '');
+    if (!/^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(telegramHandle)) {
+      return NextResponse.json({ error: 'اسم مستخدم التلجرام غير صحيح. مثال: @molim_user' }, {
+        status: 400,
+        headers: { 'Access-Control-Allow-Origin': 'https://molim.team' }
+      });
+    }
+
+    if (String(reasonToVolunteer).trim().length < 20) {
+      return NextResponse.json({ error: 'يرجى كتابة دافعك للتطوع بوضوح (20 حرفًا على الأقل)' }, {
+        status: 400,
+        headers: { 'Access-Control-Allow-Origin': 'https://molim.team' }
+      });
+    }
+
     // 3. Prepare Airtable request
     const airtableToken = process.env.AIRTABLE_APPLY_TOKEN;
     const baseId = process.env.AIRTABLE_APPLY_BASE_ID;
@@ -117,21 +153,25 @@ export async function POST(req) {
     }
 
     // Map exactly to Airtable columns
+    const recordNotes = [
+      notes ? String(notes).substring(0, 1800) : '',
+      'مشترك في قناة مُلِم على تليجرام: نعم',
+    ].filter(Boolean).join('\n');
+
     const airtableFields = {
-      "الاسم الثلاثي": fullName.substring(0, 200),
-      "البريد الإلكتروني": email.substring(0, 200),
-      "رقم الهاتف": phone.substring(0, 50),
-      "الجنسية - الدولة المقيم فيها": nationality.substring(0, 200),
-      "المجال الذي ترغب بالتطوع فيه": volunteerFields, 
-      "المهارات والخبرات": skills,
-      "اذا كانت لديك مهارات اخرئ اذكرها": otherSkills ? otherSkills.substring(0, 500) : '',
-      "هل لديك أي خبرات أو مشاريع عملت عليها من قبل ويمكنك اخبارنا بها؟": experience.substring(0, 2000),
+      "الاسم الثلاثي": String(fullName).substring(0, 200),
+      "البريد الإلكتروني": String(email).substring(0, 200),
+      "رقم الهاتف": `${countryCode} ${phoneDigits}`.substring(0, 50),
+      "الجنسية - الدولة المقيم فيها": `${String(nationality).trim()} — ${String(residence).trim()}`.substring(0, 200),
+      "المجال الذي ترغب بالتطوع فيه": [department.trim()],
+      "المهارات والخبرات": skills.slice(0, 5),
+      "هل لديك أي خبرات أو مشاريع عملت عليها من قبل ويمكنك اخبارنا بها؟": String(experience).substring(0, 2000),
       "هل سبق لك العمل مع فريق تطوعي من قبل أو لا؟": previousVolunteering,
-      "لماذا تريد التطوع في فريق مُلِم؟": reasonToVolunteer.substring(0, 2000),
+      "لماذا تريد التطوع في فريق مُلِم؟": String(reasonToVolunteer).substring(0, 2000),
       "كم وقت تستطيع تخصيصه اسبوعيا للعمل مع فريق مُلِم؟": weeklyHours,
-      "رابط حساب التلجرام": telegramLink.substring(0, 500),
-      "رابط حساباتك بالسوشال ميديا": socialLinks ? socialLinks.substring(0, 2000) : '',
-      "ملاحظات مقدم الطلب": notes ? notes.substring(0, 2000) : ''
+      "رابط حساب التلجرام": `@${telegramHandle}`,
+      "رابط حساباتك بالسوشال ميديا": socialLinks ? String(socialLinks).substring(0, 2000) : '',
+      "ملاحظات مقدم الطلب": recordNotes
     };
 
     const response = await fetch(`https://api.airtable.com/v0/${baseId}/${encodeURIComponent(tableName)}`, {

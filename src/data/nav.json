@@ -1,0 +1,152 @@
+{
+  "cta": {
+    "title": "خطوتك الأولى",
+    "href": "/first-steps"
+  },
+  "login": {
+    "title": "تسجيل الدخول",
+    "href": "/login"
+  },
+  "home": {
+    "title": "الرئيسية",
+    "href": "/"
+  },
+  "sections": [
+    {
+      "id": "opportunities",
+      "title": "الفرص",
+      "description": "منح دراسية وفرص عمل",
+      "items": [
+        {
+          "title": "المنح المفتوحة",
+          "description": "كل المنح اللي التقديم فيها مفتوح الحين",
+          "href": "/scholarships",
+          "soon": false
+        },
+        {
+          "title": "فرص عمل",
+          "description": "فرص وظيفية ومهنية للطلاب والخريجين",
+          "href": "",
+          "soon": true
+        }
+      ]
+    },
+    {
+      "id": "learning",
+      "title": "التعلّم",
+      "description": "أدلة ودورات تدريبية تبدأ معك من الصفر",
+      "items": [
+        {
+          "title": "المكتبة والأدلة",
+          "description": "أدلة التقديم والسيرة الذاتية وخطابات التوصية والاختبارات",
+          "href": "/library",
+          "soon": false
+        },
+        {
+          "title": "اكتشف تخصصك",
+          "description": "اختبار قصير يساعدك تعرف التخصص المناسب",
+          "href": "/quiz",
+          "soon": false
+        },
+        {
+          "title": "دليل التخصصات",
+          "description": "اعرف كل تخصص: مواده ومهاراته وسوقه ومستقبله",
+          "href": "/majors",
+          "soon": false
+        },
+        {
+          "title": "البرامج التدريبية",
+          "description": "قوائم تشغيل وبرامج تدريبية وبثوث وفيديوهات تعليمية",
+          "href": "/training",
+          "soon": false
+        }
+      ]
+    },
+    {
+      "id": "join",
+      "title": "انضم إلينا",
+      "description": "تطوّع أو شاركنا بخبرتك أو مؤسستك",
+      "items": [
+        {
+          "title": "تطوّع معنا",
+          "description": "انضم لفريق مُلِم التطوعي وساهم بمهاراتك في دعم الطلاب عن بُعد",
+          "href": "/molim-apply",
+          "soon": false
+        },
+        {
+          "title": "الشراكات",
+          "description": "منظومة الشراكات والعلاقات المؤسسية مع مُلِم",
+          "href": "/partnerships",
+          "soon": false
+        },
+        {
+          "title": "قدّم بثًا أو ورشة",
+          "description": "شارك خبرتك بتقديم بث مباشر أو ورشة عمل تعليمية مع مُلِم",
+          "href": "/contribute?type=workshop",
+          "soon": false
+        },
+        {
+          "title": "سفراء مُلِم",
+          "description": "ممثل مُلِم في بلدك ومجتمعك لنشر الفرص ومساعدة الطلاب",
+          "href": "/ambassadors",
+          "soon": false
+        },
+        {
+          "title": "دعم مُلِم",
+          "description": "تواصل معنا لدعم مبادرة مُلِم والمساهمة في استمرارها",
+          "href": "/contact",
+          "soon": false
+        },
+        {
+          "title": "شارك قصتك",
+          "description": "شارك قصة قبولك وتجربتك في المنح لإلهام الطلاب",
+          "href": "/contribute?type=story",
+          "soon": false
+        }
+      ]
+    },
+    {
+      "id": "molim",
+      "title": "مُلِم",
+      "description": "قصتنا وفريقنا وطرق التواصل معنا",
+      "items": [
+        {
+          "title": "عن مُلِم",
+          "description": "القصة والرؤية والمبادئ ودليل الفريق",
+          "href": "/about",
+          "soon": false
+        },
+        {
+          "title": "فريق مُلِم",
+          "description": "القيادة",
+          "href": "",
+          "soon": true
+        },
+        {
+          "title": "الأقسام والإدارات",
+          "description": "تعرف على أقسام فريق مُلِم الـ 12 ومهامها",
+          "href": "/about#departments",
+          "soon": false
+        },
+        {
+          "title": "قصص المقبولين",
+          "description": "تجارب حقيقية لطلاب مقبولين في المنح والجامعات حول العالم",
+          "href": "/stories",
+          "soon": false
+        },
+        {
+          "title": "الأسئلة الشائعة",
+          "description": "إجابات لأكثر الأسئلة شيوعًا حول المنح والتقديم ومُلِم",
+          "href": "/faq",
+          "soon": false
+        },
+        {
+          "title": "تواصل معنا",
+          "description": "قنوات الدعم والتواصل الرسمية وحسابات مُلِم",
+          "href": "/contact",
+          "soon": false
+        }
+      ]
+    }
+  ]
+}

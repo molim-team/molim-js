@@ -1,6 +1,7 @@
 "use client";
 import React, { useState, useEffect, useCallback } from "react";
 import { parseScholarshipText, ExtraSection } from "@/lib/parser";
+import CustomSelect from "@/components/ui/CustomSelect";
 
 const SESSION_KEY = "molim_admin_token";
 
@@ -1118,18 +1119,23 @@ function Admin() {
           </div>
           <div className="form-group">
             <label>🌍 اختر دولة المنحة *</label>
-            <select
+            <CustomSelect
               value={isCustomCountryAdd ? "custom" : addForm.country}
-              onChange={(e) => handleCountryDropdownChange("add", e.target.value)}
-            >
-              <option value="">-- اختر الدولة --</option>
-              {COUNTRIES_LIST.map((c, idx) => (
-                <option key={idx} value={c.name}>
-                  {getFlagEmoji(c.code)} {c.name}
-                </option>
-              ))}
-              <option value="custom">إضافة كود يدوي</option>
-            </select>
+              onChange={(val) => handleCountryDropdownChange("add", val)}
+              placeholder="-- اختر الدولة --"
+              searchable
+              searchPlaceholder="ابحث باسم الدولة..."
+              ariaLabel="اختر دولة المنحة"
+              options={[
+                ...COUNTRIES_LIST.map((c) => ({
+                  value: c.name,
+                  label: c.name,
+                  flagUrl: `https://flagcdn.com/w40/${c.code.toLowerCase()}.png`,
+                  keywords: c.code,
+                })),
+                { value: "custom", label: "إضافة كود يدوي" },
+              ]}
+            />
           </div>
           {isCustomCountryAdd && (
             <div style={{ backgroundColor: "#f9f9f9", padding: "15px", borderRadius: "6px", border: "1px dashed #ccc", marginBottom: "15px" }}>
@@ -1163,10 +1169,16 @@ function Admin() {
           </div>
           <div className="form-group">
             <label>حالة التقديم</label>
-            <select value={addForm.status} onChange={(e) => setAddForm({ ...addForm, status: e.target.value })}>
-              <option value="open">مفتوح</option>
-              <option value="closed">مغلق</option>
-            </select>
+            <CustomSelect
+              value={addForm.status}
+              onChange={(val) => setAddForm({ ...addForm, status: val })}
+              searchable={false}
+              ariaLabel="حالة التقديم"
+              options={[
+                { value: "open", label: "مفتوح" },
+                { value: "closed", label: "مغلق" },
+              ]}
+            />
           </div>
           <div className="form-group">
             <label>📅 موعد فتح التقديم</label>
@@ -1272,18 +1284,22 @@ function Admin() {
                     }}
                     style={{ flex: 1, padding: "8px", border: "1px solid #ccc", borderRadius: "6px" }}
                   />
-                  <select
+                  <CustomSelect
                     value={sec.type}
-                    onChange={(e) => {
+                    onChange={(val) => {
                       const updated = [...addForm.extraSections];
-                      updated[i].type = e.target.value as "list" | "text";
+                      updated[i].type = val as "list" | "text";
                       setAddForm({ ...addForm, extraSections: updated });
                     }}
-                    style={{ padding: "8px", border: "1px solid #ccc", borderRadius: "6px" }}
-                  >
-                    <option value="list">قائمة بنود</option>
-                    <option value="text">فقرة نصية</option>
-                  </select>
+                    size="sm"
+                    searchable={false}
+                    ariaLabel="نوع القسم"
+                    options={[
+                      { value: "list", label: "قائمة بنود" },
+                      { value: "text", label: "فقرة نصية" },
+                    ]}
+                    className="min-w-[130px]"
+                  />
                   <button
                     type="button"
                     className="btn-remove-file"
@@ -1466,13 +1482,23 @@ function Admin() {
             </div>
             <div className="form-group">
               <label>🌍 تعديل دولة المنحة *</label>
-              <select value={isCustomCountryEdit ? "custom" : editForm.country} onChange={(e) => handleCountryDropdownChange("edit", e.target.value)}>
-                <option value="">-- اختر الدولة --</option>
-                {COUNTRIES_LIST.map((c, idx) => (
-                  <option key={idx} value={c.name}>{getFlagEmoji(c.code)} {c.name}</option>
-                ))}
-                <option value="custom">إضافة كود يدوي</option>
-              </select>
+              <CustomSelect
+                value={isCustomCountryEdit ? "custom" : editForm.country}
+                onChange={(val) => handleCountryDropdownChange("edit", val)}
+                placeholder="-- اختر الدولة --"
+                searchable
+                searchPlaceholder="ابحث باسم الدولة..."
+                ariaLabel="تعديل دولة المنحة"
+                options={[
+                  ...COUNTRIES_LIST.map((c) => ({
+                    value: c.name,
+                    label: c.name,
+                    flagUrl: `https://flagcdn.com/w40/${c.code.toLowerCase()}.png`,
+                    keywords: c.code,
+                  })),
+                  { value: "custom", label: "إضافة كود يدوي" },
+                ]}
+              />
             </div>
             {isCustomCountryEdit && (
               <div style={{ backgroundColor: "#f9f9f9", padding: "15px", borderRadius: "6px", border: "1px dashed #ccc", marginBottom: "15px" }}>
@@ -1499,10 +1525,16 @@ function Admin() {
             </div>
             <div className="form-group">
               <label>حالة التقديم</label>
-              <select value={editForm.status} onChange={(e) => setEditForm({ ...editForm, status: e.target.value })}>
-                <option value="open">مفتوح</option>
-                <option value="closed">مغلق</option>
-              </select>
+              <CustomSelect
+                value={editForm.status}
+                onChange={(val) => setEditForm({ ...editForm, status: val })}
+                searchable={false}
+                ariaLabel="حالة التقديم"
+                options={[
+                  { value: "open", label: "مفتوح" },
+                  { value: "closed", label: "مغلق" },
+                ]}
+              />
             </div>
             <div className="form-group">
               <label>📅 موعد فتح التقديم</label>
@@ -1605,18 +1637,22 @@ function Admin() {
                       }}
                       style={{ flex: 1, padding: "8px", border: "1px solid #ccc", borderRadius: "6px" }}
                     />
-                    <select
+                    <CustomSelect
                       value={sec.type}
-                      onChange={(e) => {
+                      onChange={(val) => {
                         const updated = [...editForm.extraSections];
-                        updated[i].type = e.target.value as "list" | "text";
+                        updated[i].type = val as "list" | "text";
                         setEditForm({ ...editForm, extraSections: updated });
                       }}
-                      style={{ padding: "8px", border: "1px solid #ccc", borderRadius: "6px" }}
-                    >
-                      <option value="list">قائمة بنود</option>
-                      <option value="text">فقرة نصية</option>
-                    </select>
+                      size="sm"
+                      searchable={false}
+                      ariaLabel="نوع القسم"
+                      options={[
+                        { value: "list", label: "قائمة بنود" },
+                        { value: "text", label: "فقرة نصية" },
+                      ]}
+                      className="min-w-[130px]"
+                    />
                     <button
                       type="button"
                       className="btn-remove-file"

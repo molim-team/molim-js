@@ -11,13 +11,15 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
-export async function generateArabicCertPDF({ name, cert_type, certificateText, qrCodeBase64, type }) {
+export async function generateArabicCertPDF({ name, cert_type, certificateText, qrCodeBase64, type, certId }) {
 
   const issueDate = new Date().toLocaleDateString('ar-EG', {
     year: 'numeric',
     month: 'long',
     day: 'numeric'
   });
+
+  const isRecommendation = type === 'recommendation';
 
   let imgFileName;
   switch (type) {
@@ -29,6 +31,9 @@ export async function generateArabicCertPDF({ name, cert_type, certificateText, 
       break;
     case 'volunteer-of-month':
       imgFileName = 'volunteer-of-month-bg.png';
+      break;
+    case 'recommendation':
+      imgFileName = 'recommendation-ar-bg.png';
       break;
     case 'custom':
       imgFileName = 'custom-bg.png';
@@ -59,8 +64,116 @@ export async function generateArabicCertPDF({ name, cert_type, certificateText, 
   // تنظيف الاسم ونوع الشهادة
   const safeName = escapeHtml(name);
   const safeCertType = escapeHtml(cert_type);
+  const safeCertId = certId ? escapeHtml(certId) : '';
 
-  const html = `<!DOCTYPE html>
+  const pageWidth = isRecommendation ? 794 : 1000;
+  const pageHeight = isRecommendation ? 1123 : 700;
+
+  const html = isRecommendation
+    ? `<!DOCTYPE html>
+<html dir="rtl" lang="ar">
+<head>
+  <meta charset="UTF-8">
+  <style>
+    @font-face {
+      font-family: 'Cairo';
+      font-weight: 400;
+      src: url('data:font/truetype;base64,${fontBase64}') format('truetype');
+    }
+    @font-face {
+      font-family: 'Cairo';
+      font-weight: 700;
+      src: url('data:font/truetype;base64,${fontBoldBase64}') format('truetype');
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      width: 794px;
+      height: 1123px;
+      font-family: 'Cairo', sans-serif;
+      direction: rtl;
+      position: relative;
+      overflow: hidden;
+      background: #fff;
+    }
+    .bg {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      object-fit: cover;
+      z-index: 0;
+    }
+    .letter-content {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      padding: 245px 72px 315px 72px;
+      color: #1f2937;
+    }
+    .letter-date {
+      font-size: 13px;
+      color: #4b5563;
+      margin-bottom: 18px;
+      text-align: right;
+    }
+    .letter-salutation {
+      font-size: 16px;
+      font-weight: 700;
+      color: #111827;
+      margin-bottom: 14px;
+      text-align: right;
+    }
+    .letter-body {
+      font-size: 15px;
+      line-height: 1.95;
+      text-align: justify;
+      white-space: pre-line;
+      color: #1f2937;
+    }
+    .letter-body b {
+      font-weight: 700;
+      color: #000;
+    }
+    .qr-verify {
+      position: absolute;
+      bottom: 108px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+    .qr-verify img {
+      width: 82px;
+      height: 82px;
+      background: #fff;
+      padding: 3px;
+      border-radius: 6px;
+    }
+    .qr-ref {
+      font-size: 9.5px;
+      color: #4b5563;
+      font-weight: 700;
+      direction: ltr;
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+  <img class="bg" src="data:image/png;base64,${imgBase64}" />
+  <div class="letter-content">
+    <div class="letter-date">التاريخ: ${issueDate}</div>
+    <div class="letter-salutation">إلى من يهمه الأمر،</div>
+    <div class="letter-body">${formattedCertText}</div>
+  </div>
+  <div class="qr-verify">
+    <img src="data:image/png;base64,${qrCodeBase64}" />
+    ${safeCertId ? `<span class="qr-ref">${safeCertId}</span>` : ''}
+  </div>
+</body>
+</html>`
+    : `<!DOCTYPE html>
 <html dir="rtl" lang="ar">
 <head>
   <meta charset="UTF-8">
@@ -103,15 +216,16 @@ export async function generateArabicCertPDF({ name, cert_type, certificateText, 
     }
     .cert-type { font-size: 32px; font-weight: 700; margin-bottom: 40px; }
     .subtitle { font-size: 18px; color: #444; margin-bottom: 12px; }
-    .name { font-size: 28px; font-weight: 700; margin-bottom: 30px; min-width: 300px; text-align: center; }
+    .name { font-size: 28px; font-weight: 700; margin-top: -12px; margin-bottom: 42px; min-width: 300px; text-align: center; }
     .body-text { font-size: 17px; line-height: 1.9; text-align: center; max-width: 820px; padding: 0 40px; right: 25px; }
     .body-text b { font-weight: 700; color: #000; }
     .signature-area { position: absolute; bottom: 117px; right: 145px; text-align: right; font-size: 13px; color: #333; line-height: 1.4; }
     .sig-title { font-size: 11px; color: #666; }
     .sig-name { font-size: 15px; color: #111; font-weight: 700; margin-top: 3px; }
-    .qr-code { position: absolute; bottom: 25px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 5px; }
-    .qr-code img { width: 110px; height: 110px; }
-    .cert-date { font-size: 11px; color: #555; font-weight: 700; white-space: nowrap; }
+    .qr-code { position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 3px; }
+    .qr-code img { width: 100px; height: 100px; }
+    .cert-id { font-size: 11px; color: #1f2937; font-weight: 700; direction: ltr; white-space: nowrap; letter-spacing: 0.4px; }
+    .cert-date { font-size: 10.5px; color: #555; font-weight: 700; white-space: nowrap; }
   </style>
 </head>
 <body>
@@ -128,6 +242,7 @@ export async function generateArabicCertPDF({ name, cert_type, certificateText, 
   </div>
   <div class="qr-code">
     <img src="data:image/png;base64,${qrCodeBase64}" />
+    ${safeCertId ? `<span class="cert-id">${safeCertId}</span>` : ''}
     <span class="cert-date">تاريخ الإصدار: ${issueDate}</span>
   </div>
 </body>
@@ -140,7 +255,7 @@ export async function generateArabicCertPDF({ name, cert_type, certificateText, 
     const puppeteer = (await import('puppeteer-core')).default;
     browser = await puppeteer.launch({
       args: chromium.args,
-      defaultViewport: { width: 1000, height: 700 },
+      defaultViewport: { width: pageWidth, height: pageHeight },
       executablePath: await chromium.executablePath(
         'https://github.com/Sparticuz/chromium/releases/download/v131.0.0/chromium-v131.0.0-pack.tar'
       ),
@@ -151,7 +266,7 @@ export async function generateArabicCertPDF({ name, cert_type, certificateText, 
     browser = await puppeteer.launch({
       headless: 'new',
       args: ['--no-sandbox'],
-      defaultViewport: { width: 1000, height: 700 },
+      defaultViewport: { width: pageWidth, height: pageHeight },
     });
   }
 
@@ -159,8 +274,8 @@ export async function generateArabicCertPDF({ name, cert_type, certificateText, 
   await page.setContent(html, { waitUntil: 'load' });
 
   const pdfBuffer = await page.pdf({
-    width: '1000px',
-    height: '700px',
+    width: `${pageWidth}px`,
+    height: `${pageHeight}px`,
     printBackground: true,
   });
 

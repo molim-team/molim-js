@@ -39,6 +39,10 @@ export function FavoritesProvider({ children }) {
   }, [favorites]);
 
   useEffect(() => {
+    if (!auth) {
+      Promise.resolve().then(() => setAuthLoading(false));
+      return;
+    }
     let cancelled = false;
 
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {

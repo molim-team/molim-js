@@ -16,6 +16,9 @@ export async function submitSupportFeedback({
   overallStars,
   suggestions,
 }) {
+  if (!supabaseClient) {
+    throw new Error("إعدادات Supabase غير مضبوطة.");
+  }
   const { error } = await supabaseClient.from("support_feedback").insert({
     speed_rating: speedRating,
     clarity_rating: clarityRating,

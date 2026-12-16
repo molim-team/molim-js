@@ -266,7 +266,7 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    fetch(`/api/notify-scholarship`, {
+    fetch(`${req.nextUrl.origin}/api/notify-scholarship`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

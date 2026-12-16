@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { generateWhatsAppLink } from '@/lib/whatsapp';
 import { X } from 'lucide-react';
+import CustomSelect from '@/components/ui/CustomSelect';
 
 export default function OrderModal({ isOpen, onClose, selectedService }) {
   const [formData, setFormData] = useState({
@@ -14,11 +15,11 @@ export default function OrderModal({ isOpen, onClose, selectedService }) {
     service: selectedService || ''
   });
 
-  useEffect(() => {
-    if (selectedService) {
-      setFormData(prev => ({ ...prev, service: selectedService }));
-    }
-  }, [selectedService]);
+  const [prevSelectedService, setPrevSelectedService] = useState(selectedService);
+  if (selectedService && selectedService !== prevSelectedService) {
+    setPrevSelectedService(selectedService);
+    setFormData(prev => ({ ...prev, service: selectedService }));
+  }
 
   // Handle escape key
   useEffect(() => {
@@ -124,20 +125,20 @@ export default function OrderModal({ isOpen, onClose, selectedService }) {
           </div>
 
           <div className="form-group">
-            <label htmlFor="level">المرحلة الدراسية</label>
-            <select 
-              id="level" 
-              name="level" 
-              value={formData.level} 
-              onChange={handleChange} 
-              required
-            >
-              <option value="" disabled>اختر المرحلة...</option>
-              <option value="بكالوريوس">بكالوريوس</option>
-              <option value="ماجستير">ماجستير</option>
-              <option value="دكتوراه">دكتوراه</option>
-              <option value="غير ذلك">غير ذلك</option>
-            </select>
+            <label>المرحلة الدراسية</label>
+            <CustomSelect
+              value={formData.level}
+              onChange={(val) => setFormData((prev) => ({ ...prev, level: val }))}
+              options={[
+                { value: 'بكالوريوس', label: 'بكالوريوس' },
+                { value: 'ماجستير', label: 'ماجستير' },
+                { value: 'دكتوراه', label: 'دكتوراه' },
+                { value: 'غير ذلك', label: 'غير ذلك' },
+              ]}
+              placeholder="اختر المرحلة..."
+              searchable={false}
+              ariaLabel="المرحلة الدراسية"
+            />
           </div>
 
           <button type="submit" className="btn-submit">

@@ -1,42 +1,34 @@
+import { X } from 'lucide-react';
+import Button from './ui/Button';
+
 export default function AuthModal({ isOpen, onClose }) {
   if (!isOpen) return null;
 
   return (
-    <div style={{
-      position: 'fixed', top: 0, left: 0, width: '100%', height: '100%',
-      backgroundColor: 'rgba(0,0,0,0.6)', display: 'flex', alignItems: 'center',
-      justifyContent: 'center', zIndex: 1000
-    }}>
-      <div style={{
-        backgroundColor: 'white', padding: '32px 24px', borderRadius: '16px',
-        textAlign: 'center', width: '320px', boxShadow: '0 8px 32px', color:'#1a3e6a'
-      }}>
-        <button onClick={onClose} style={{
-          position: 'absolute', marginLeft: '260px', marginTop: '-20px',
-          background: 'none', border: 'none', fontSize: '20px', cursor: 'pointer', color: '#555'
-        }}>✕</button>
+    <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center z-[1000] p-4">
+      <div className="relative bg-white dark:bg-slate-900 p-7 rounded-2xl text-center w-full max-w-[340px] shadow-2xl border border-slate-200 dark:border-slate-700 text-[#1a3e6a] dark:text-slate-100">
+        <button
+          onClick={onClose}
+          aria-label="إغلاق"
+          className="absolute top-3 left-3 p-1.5 rounded-xl text-slate-500 hover:text-slate-800 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+        >
+          <X size={20} />
+        </button>
 
-        <h3 style={{ color: '#ff4500', fontSize: '20px', marginBottom: '12px' }}>المنح المفضلة</h3>
-        <p style={{ color: '#444', marginBottom: '24px', fontSize: '15px' }}>
+        <h3 className="text-[#ff4500] text-xl font-bold mb-3">المنح المفضلة</h3>
+        <p className="text-slate-600 dark:text-slate-300 mb-6 text-sm leading-relaxed">
           الرجاء تسجيل الدخول للاستفادة من ميزة المنح المفضلة.
         </p>
 
-        <a href="/login" style={{
-          display: 'block', backgroundColor: '#ff4500', color: 'white',
-          padding: '12px', borderRadius: '8px', textDecoration: 'none',
-          fontWeight: 'bold', marginBottom: '12px', fontSize: '16px'
-        }}>
-          تسجيل الدخول
-        </a>
+        <div className="flex flex-col gap-3">
+          <Button href="/login" variant="primary" size="md" className="w-full">
+            تسجيل الدخول
+          </Button>
 
-        <button onClick={onClose} style={{
-          display: 'block', width: '100%', backgroundColor: 'white',
-          color: '#ff4500', padding: '12px', borderRadius: '8px',
-          border: '2px solid #ff4500', fontWeight: 'bold',
-          cursor: 'pointer', fontSize: '16px'
-        }}>
-          إلغاء
-        </button>
+          <Button onClick={onClose} variant="outline" size="md" className="w-full">
+            إلغاء
+          </Button>
+        </div>
       </div>
     </div>
   );

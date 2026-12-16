@@ -1,5 +1,10 @@
-import { readFileSync } from 'fs';
-import { join } from 'path';
+import {
+  MAX_MESSAGE_LENGTH,
+  MAX_HISTORY_MESSAGES,
+  buildLlamamSystemPrompt,
+  hasAnyProviderKey,
+  streamLlamamResponse,
+} from '../../../lib/llamamEngine';
 
 export const maxDuration = 60;
 export const runtime = 'nodejs';
@@ -32,95 +37,13 @@ function cleanupMaps() {
   }
 }
 
-// ─── Scholarships RAG ────────────────────────────────────────────────────────
-let scholarshipsData = null;
-
-function loadScholarships() {
-  if (scholarshipsData) return scholarshipsData;
-  try {
-    const filePath = join(process.cwd(), 'public', 'scholarships.json');
-    const raw = readFileSync(filePath, 'utf-8');
-    scholarshipsData = JSON.parse(raw);
-  } catch (e) {
-    console.error('Failed to load scholarships.json:', e);
-    scholarshipsData = [];
-  }
-  return scholarshipsData;
-}
-
-function searchScholarships(query) {
-  const data = loadScholarships();
-  if (!data || data.length === 0) return [];
-
-  const normalizedQuery = query
-    .toLowerCase()
-    .replace(/[أإآا]/g, 'ا')
-    .replace(/[ةه]/g, 'ه')
-    .replace(/ى/g, 'ي');
-
-  const keywords = normalizedQuery.split(/\s+/).filter(w => w.length > 2);
-  if (keywords.length === 0) return [];
-
-  const scored = data.map(s => {
-    const haystack = [
-      s.name || '',
-      s.name_en || '',
-      s.country || '',
-      s.degree || '',
-      s.language || '',
-      s.description || '',
-      ...(s.majors || []),
-    ]
-      .join(' ')
-      .toLowerCase()
-      .replace(/[أإآا]/g, 'ا')
-      .replace(/[ةه]/g, 'ه')
-      .replace(/ى/g, 'ي');
-
-    let score = 0;
-    for (const kw of keywords) {
-      if (haystack.includes(kw)) score++;
-    }
-    return { s, score };
-  });
-
-  return scored
-    .filter(x => x.score > 0)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 7)
-    .map(x => x.s);
-}
-
-function buildScholarshipContext(scholarships) {
-  if (!scholarships || scholarships.length === 0) return '';
-
-  const items = scholarships.map(s => {
-    const parts = [
-      `• اسم المنحة: ${s.name}`,
-      s.country ? `  الدولة: ${s.country}` : null,
-      s.degree ? `  الدرجة: ${s.degree}` : null,
-      s.language ? `  اللغة: ${s.language}` : null,
-      s.open !== undefined ? `  الحالة: ${s.open ? 'مفتوحة' : 'مغلقة'}` : null,
-      s.deadline ? `  آخر موعد: ${s.deadline}` : null,
-      s.description ? `  الوصف: ${s.description}` : null,
-      s.benefits && s.benefits.length > 0
-        ? `  المميزات: ${s.benefits.slice(0, 3).join('، ')}`
-        : null,
-      s.majors && s.majors.length > 0
-        ? `  التخصصات: ${s.majors.slice(0, 2).join('، ')}`
-        : null,
-    ].filter(Boolean);
-    return parts.join('\n');
-  });
-
-  return `\n\n[بيانات منح ذات صلة من قاعدة بيانات مُلم]\n${items.join('\n\n')}`;
-}
-
 // ─── CORS ────────────────────────────────────────────────────────────────────
 const ALLOWED_ORIGINS = [
   'https://molim.team',
   'https://www.molim.team',
   'http://localhost:3000',
+  'http://127.0.0.1:3000',
+  ...(process.env.NEXT_PUBLIC_SITE_URL ? [process.env.NEXT_PUBLIC_SITE_URL] : []),
 ];
 
 function getCorsHeaders(origin) {
@@ -132,16 +55,8 @@ function getCorsHeaders(origin) {
   };
 }
 
-// ─── Constants ───────────────────────────────────────────────────────────────
-const MAX_MESSAGE_LENGTH = 2000;
-const MAX_HISTORY_MESSAGES = 30;
-const TEXT_MODEL = 'llama-3.3-70b-versatile';
-const VISION_MODEL = 'meta-llama/llama-4-scout-17b-16e-instruct';
-
 // ─── Handlers ────────────────────────────────────────────────────────────────
 export async function POST(req) {
-  const GROQ_API_KEY = process.env.GROQ_API_KEY;
-
   const origin = req.headers.get('origin') || '';
   const corsHeaders = getCorsHeaders(origin);
 
@@ -153,12 +68,21 @@ export async function POST(req) {
     });
   }
 
+  if (!hasAnyProviderKey()) {
+    return new Response(
+      JSON.stringify({
+        error: 'خدمة لمام غير مربوطة بمفتاح API بعد. أضف GROQ_API_KEY أو NVIDIA_API_KEY أو GEMINI_API_KEY المجاني في ملف البيئة.',
+      }),
+      { status: 503, headers: { 'Content-Type': 'application/json', ...corsHeaders } }
+    );
+  }
+
   // Rate limiting & Message limiting مع تنظيف دوري
   cleanupMaps();
   const ip = req.headers.get('x-forwarded-for')?.split(',')[0].trim() || 'unknown';
   if (ip !== 'unknown') {
     const now = Date.now();
-    
+
     // 1. فحص طلبات الشبكة السريعة (DDoS/Spam)
     const rateRecord = rateLimitMap.get(ip) || { count: 0, startTime: now };
     if (now - rateRecord.startTime > RATE_LIMIT_WINDOW_MS) {
@@ -209,13 +133,13 @@ export async function POST(req) {
         : history;
 
     // فحص حد طول الرسالة الأخيرة (رسالة المستخدم الحالية)
-    const lastUserMsg = [...trimmedHistory].reverse().find(m => m.role === 'user');
+    const lastUserMsg = [...trimmedHistory].reverse().find((m) => m.role === 'user');
     if (lastUserMsg) {
       const textContent =
         typeof lastUserMsg.content === 'string'
           ? lastUserMsg.content
           : Array.isArray(lastUserMsg.content)
-          ? lastUserMsg.content.find(p => p.type === 'text')?.text || ''
+          ? lastUserMsg.content.find((p) => p.type === 'text')?.text || ''
           : '';
       if (textContent.length > MAX_MESSAGE_LENGTH) {
         return new Response(
@@ -228,103 +152,30 @@ export async function POST(req) {
     // كشف هل فيه صورة في آخر رسالة مستخدم
     let hasImage = false;
     if (lastUserMsg && Array.isArray(lastUserMsg.content)) {
-      hasImage = lastUserMsg.content.some(p => p.type === 'image_url');
+      hasImage = lastUserMsg.content.some((p) => p.type === 'image_url');
     }
 
-    // بحث RAG في بيانات المنح بناءً على نص السؤال
+    // بحث RAG في بيانات المنح والأسئلة الشائعة بناءً على نص السؤال
     const userQueryText =
       typeof lastUserMsg?.content === 'string'
         ? lastUserMsg.content
         : Array.isArray(lastUserMsg?.content)
-        ? lastUserMsg.content.find(p => p.type === 'text')?.text || ''
+        ? lastUserMsg.content.find((p) => p.type === 'text')?.text || ''
         : '';
 
-    const relatedScholarships = searchScholarships(userQueryText);
-    const scholarshipContext = buildScholarshipContext(relatedScholarships);
-
-    const systemPrompt =
-      'أنت مساعد ذكي اسمك لمام في منصة مُلم. ' +
-      'نطاق عملك محدد ومقتصر حصراً على: المنح الدراسية، السيرة الذاتية، خطاب الحافز، والقبول الجامعي والدراسة بشكل عام. ' +
-      'إذا كان سؤال المستخدم خارج هذا النطاق تماماً (مثل أسئلة البرمجة، الأخبار، أو مواضيع عامة وشخصية)، يجب عليك رفض الإجابة بلطف واختصار باللغة العربية، وتوجيه المستخدم لسؤالك عن المنح والدراسة فقط، دون محاولة الإجابة على سؤاله الأساسي إطلاقاً. ' +
-      'يجب أن تتحدث دائماً باللغة العربية الفصحى البسيطة فقط. استخدم أسلوباً ودوداً وواضحاً، وتجنب الإجابات المقطوعة.' +
-      (scholarshipContext
-        ? `\n\nعند الإجابة، استخدم المعلومات التالية إن كانت ذات صلة بسؤال المستخدم:${scholarshipContext}`
-        : '');
-
-    // بناء الرسائل بصيغة OpenAI-compatible
-    const messages = [
-      { role: 'system', content: systemPrompt },
-      ...trimmedHistory.map(m => {
-        if (m.role === 'assistant') {
-          return { role: 'assistant', content: typeof m.content === 'string' ? m.content : '' };
-        }
-        // رسالة المستخدم: إما نص بسيط أو array فيها صورة (OpenAI-compatible)
-        if (Array.isArray(m.content)) {
-          return { role: 'user', content: m.content };
-        }
-        return { role: 'user', content: m.content || '' };
-      }),
-    ];
-
-    const groqRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${GROQ_API_KEY}`,
-      },
-      body: JSON.stringify({
-        model: hasImage ? VISION_MODEL : TEXT_MODEL,
-        messages,
-        stream: true,
-        max_tokens: 2000,
-        temperature: 0.7,
-      }),
+    const systemPrompt = buildLlamamSystemPrompt(userQueryText, { forTelegram: false });
+    const { stream, lastError } = await streamLlamamResponse({
+      trimmedHistory,
+      systemPrompt,
+      hasImage,
     });
 
-    if (!groqRes.ok) {
-      const errorDetails = await groqRes.text();
-      console.error('Groq Error:', groqRes.status, errorDetails);
+    if (!stream) {
       return new Response(
-        JSON.stringify({ error: 'خطأ في الاتصال', details: errorDetails }),
+        JSON.stringify({ error: 'خطأ في الاتصال بخدمة الذكاء الاصطناعي', details: lastError?.message }),
         { status: 502, headers: { 'Content-Type': 'application/json', ...corsHeaders } }
       );
     }
-
-    const encoder = new TextEncoder();
-    const decoder = new TextDecoder('utf-8');
-    const reader = groqRes.body.getReader();
-
-    const stream = new ReadableStream({
-      async start(controller) {
-        let buffer = '';
-        try {
-          while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-
-            buffer += decoder.decode(value, { stream: true });
-            const lines = buffer.split('\n');
-            buffer = lines.pop() || '';
-
-            for (const line of lines) {
-              const trimmed = line.trim();
-              if (!trimmed || trimmed === 'data: [DONE]') continue;
-              if (trimmed.startsWith('data: ')) {
-                try {
-                  const json = JSON.parse(trimmed.slice(6));
-                  const text = json.choices?.[0]?.delta?.content;
-                  if (text) controller.enqueue(encoder.encode(text));
-                } catch (e) {}
-              }
-            }
-          }
-        } catch (err) {
-          console.error('Stream error:', err);
-        } finally {
-          controller.close();
-        }
-      },
-    });
 
     return new Response(stream, {
       headers: {
