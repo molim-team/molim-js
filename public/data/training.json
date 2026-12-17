@@ -1,54 +1,5 @@
 {
-  "programs": [
-    {
-      "id": "program-1797509303904",
-      "title": "fsa",
-      "subtitle": "asf",
-      "description": "saf",
-      "active": false,
-      "passScore": 80,
-      "category": "as",
-      "playlistUrl": "https://www.youtube.com/watch?v=snhHdP1sf_Y",
-      "coverImage": "/uploads/training/1797509326552-Gemini_Generated_Image_e42552f1e96170c7.jpeg",
-      "items": [],
-      "team": [
-        {
-          "id": "team-1797509340920",
-          "name": "saf",
-          "role": "as",
-          "image": "/uploads/training/1797509349867-2d0f108ab3d9bc6f419f95b3f092805b.jpg",
-          "url": "https://www.youtube.com/watch?v=snhHdP1sf_Y"
-        }
-      ],
-      "partnerships": [
-        {
-          "id": "partnerships-1797509351352",
-          "name": "asfd",
-          "role": "asdf",
-          "image": "",
-          "url": "sfahttps://www.youtube.com/watch?v=snhHdP1sf_Y"
-        }
-      ],
-      "participants": [
-        {
-          "id": "participants-1797509356008",
-          "name": "sd",
-          "role": "asd",
-          "image": "",
-          "url": "https://www.youtube.com/watch?v=snhHdP1sf_Y"
-        }
-      ],
-      "modules": [
-        {
-          "id": "mod-1797509361696",
-          "title": "وحدة جديدة",
-          "icon": "📘",
-          "sections": []
-        }
-      ],
-      "questions": []
-    }
-  ],
+  "programs": [],
   "livestreams": [],
   "videos": []
 }
