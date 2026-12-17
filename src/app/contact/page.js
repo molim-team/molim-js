@@ -9,7 +9,7 @@ import { Headset, ArrowUpRight, HeartHandshake, Share2 } from 'lucide-react';
 export const metadata = {
   title: 'تواصل معنا | مُلم',
   description:
-    'قنوات الدعم والتواصل الرسمية لفريق مُلم، دليل مجموعات وقنوات المنح الدراسية، وحساباتنا على منصات التواصل الاجتماعي.',
+    'قنوات الدعم والتواصل الرسمية لفريق مُلم، قنوات مُلم الرسمية على تليجرام، وحساباتنا على منصات التواصل الاجتماعي.',
 };
 
 export default function Contact() {
@@ -20,7 +20,7 @@ export default function Contact() {
         <div className="max-w-3xl mx-auto space-y-2.5">
           <h1 className="text-3xl md:text-5xl font-black text-white">تواصل معنا</h1>
           <p className="text-sm md:text-base text-white/90">
-            قنوات الدعم الرسمية، دليل مجموعات المنح، وحسابات مُلم على منصات التواصل
+            قنوات الدعم الرسمية، قنوات ومجتمع مُلم على تليجرام، وحساباتنا على منصات التواصل
           </p>
         </div>
       </section>
@@ -49,8 +49,8 @@ export default function Contact() {
           </div>
         </section>
 
-        {/* 2. دليل مجموعات وقنوات المنح الدراسية (قابل للفتح والإغلاق، ومغلق افتراضياً) */}
-        <section aria-label="دليل مجموعات المنح الدراسية" className="space-y-3">
+        {/* 2. قنوات ومجتمع مُلم على تليجرام (قابل للفتح والإغلاق، ومغلق افتراضياً) */}
+        <section aria-label="قنوات ومجتمع مُلم على تليجرام" className="space-y-3">
           <GroupsDirectory />
 
           <div className="flex justify-end px-1">

@@ -1,5 +1,6 @@
 import {
   MAX_MESSAGE_LENGTH,
+  generateLlamamRewrite,
   generateLlamamText,
   hasAnyProviderKey,
   invalidateChannelPostsCache,
@@ -29,27 +30,39 @@ export const runtime = 'nodejs';
 const SITE_BASE_URL =
   process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, '') || 'https://molim.team';
 const MOLIM_TELEGRAM_CHANNEL_URL = 'https://t.me/Molim_Grants';
+const MOLIM_TEAM_CHANNEL_URL = 'https://t.me/Molim_Team';
 
+const OFFICIAL_DISPLAY_CHANNELS = [
+  {
+    label: 'القناة الرسمية',
+    buttonText: '📢 قناة مُلم الرئيسية',
+    url: MOLIM_TEAM_CHANNEL_URL,
+  },
+  {
+    label: 'قروب المناقشة والاستفسارات',
+    buttonText: '💬 قروب المناقشة والاستفسارات',
+    url: MOLIM_TELEGRAM_CHANNEL_URL,
+  },
+];
+
+// القروبات المسموح للبوت بالرد فيها (قروب النقاش المرتبط بقناة @Molim_Grants)
 const OFFICIAL_GROUPS_REGISTRY = [
   {
     id: '-1001897145789',
-    username: 'molim_scholarships',
-    label: 'مناقشة المنح الدراسية',
-    buttonText: '💬 مناقشة المنح الدراسية',
-    url: 'https://t.me/Molim_Scholarships',
+    username: 'molim_scholarships', // المعرّف الداخلي القديم لقروب النقاش (لا يُعرض في الرسائل)
   },
   {
-    id: '-1003403175614',
-    username: 'molim_turkiye',
-    label: 'مناقشة المنحة التركية 🇹🇷',
-    buttonText: '🇹🇷 مناقشة المنحة التركية',
-    url: 'https://t.me/Molim_Turkiye',
+    id: '-1003591470197',
+    username: 'molim_grants',
   },
 ];
 
 const MULIMM_INLINE_KEYBOARD = {
   inline_keyboard: [
-    [{ text: '📢 قناة مُلم للمنح الدراسية', url: MOLIM_TELEGRAM_CHANNEL_URL }],
+    [
+      { text: '📢 قناة مُلم الرئيسية', url: MOLIM_TEAM_CHANNEL_URL },
+      { text: '💬 قروب المناقشة', url: MOLIM_TELEGRAM_CHANNEL_URL },
+    ],
     [{ text: '🌐 تصفح المنح', url: `${SITE_BASE_URL}/scholarships` }],
   ],
 };
@@ -61,30 +74,21 @@ function escapeHtml(text) {
     .replace(/>/g, '&gt;');
 }
 
+function escapeHtmlAttr(text) {
+  return escapeHtml(text).replace(/"/g, '&quot;');
+}
+
 function getAllowedGroupsConfig() {
   const raw = process.env.TELEGRAM_ALLOWED_CHAT_IDS?.trim();
   const allowedIds = new Set();
   const allowedUsernames = new Set();
-  const displayGroups = [];
-  const seenUrls = new Set();
-
-  const addDisplayGroup = (group) => {
-    if (!group?.url || seenUrls.has(group.url)) return;
-    seenUrls.add(group.url);
-    displayGroups.push({
-      label: group.label,
-      buttonText: group.buttonText,
-      url: group.url,
-    });
-  };
 
   if (!raw) {
     for (const g of OFFICIAL_GROUPS_REGISTRY) {
-      allowedIds.add(g.id);
-      allowedUsernames.add(g.username);
-      addDisplayGroup(g);
+      if (g.id) allowedIds.add(g.id);
+      if (g.username) allowedUsernames.add(g.username);
     }
-    return { allowedIds, allowedUsernames, displayGroups };
+    return { allowedIds, allowedUsernames, displayGroups: OFFICIAL_DISPLAY_CHANNELS };
   }
 
   const tokens = raw
@@ -104,36 +108,18 @@ function getAllowedGroupsConfig() {
       const lower = normalizedUsername.toLowerCase();
       allowedUsernames.add(lower);
       const known = OFFICIAL_GROUPS_REGISTRY.find((g) => g.username === lower);
-      if (known) {
-        allowedIds.add(known.id);
-        addDisplayGroup(known);
-      } else {
-        addDisplayGroup({
-          label: `@${normalizedUsername}`,
-          buttonText: `💬 @${normalizedUsername}`,
-          url: `https://t.me/${normalizedUsername}`,
-        });
-      }
+      if (known?.id) allowedIds.add(known.id);
       continue;
     }
 
     if (/^-?\d+$/.test(token)) {
       allowedIds.add(token);
       const known = OFFICIAL_GROUPS_REGISTRY.find((g) => g.id === token);
-      if (known) {
-        allowedUsernames.add(known.username);
-        addDisplayGroup(known);
-      }
+      if (known?.username) allowedUsernames.add(known.username);
     }
   }
 
-  if (displayGroups.length === 0) {
-    for (const g of OFFICIAL_GROUPS_REGISTRY) {
-      addDisplayGroup(g);
-    }
-  }
-
-  return { allowedIds, allowedUsernames, displayGroups };
+  return { allowedIds, allowedUsernames, displayGroups: OFFICIAL_DISPLAY_CHANNELS };
 }
 
 function isAllowedGroup(chat, config) {
@@ -192,6 +178,80 @@ function checkRateLimit(map, key, maxRequests) {
   record.count++;
   map.set(key, record);
   return { allowed: record.count <= maxRequests };
+}
+
+// ─── ميزة الإرسال باسم لمام (للمشرفين فقط: # إعادة صياغة / $ نص حرفي) ──────────
+const ADMIN_CACHE_TTL_MS = 2 * 60 * 1000;
+const adminStatusCache = new Map();
+
+function parseAdminSayCommand(rawText) {
+  if (!rawText) return null;
+
+  // # متبوع بمسافة أو سطر جديد -> إعادة صياغة بأسلوب لمام (لا يلتقط الوسوم مثل #فريق_ملم)
+  const rewriteMatch = rawText.match(/^#\s+([\s\S]+)$/);
+  if (rewriteMatch) {
+    const content = rewriteMatch[1].trim();
+    return content ? { mode: 'rewrite', content } : null;
+  }
+
+  // $ غير متبوع برقم -> إرسال حرفي تماماً كما كتبه المشرف (لا يلتقط الأسعار مثل $50)
+  const verbatimMatch = rawText.match(/^\$(?!\d)[ \t]*([\s\S]+)$/);
+  if (verbatimMatch) {
+    const content = verbatimMatch[1].trim();
+    return content ? { mode: 'verbatim', content } : null;
+  }
+
+  return null;
+}
+
+async function isGroupAdmin(token, message) {
+  const chatId = message?.chat?.id;
+  if (!chatId) return false;
+
+  // 1. المشرف المتخفي داخل القروب (Remain Anonymous)
+  if (message.sender_chat?.id && String(message.sender_chat.id) === String(chatId)) {
+    return true;
+  }
+
+  const userId = message.from?.id;
+  if (!userId) return false;
+
+  // 2. قائمة المشرفين الاختيارية في متغيرات البيئة
+  const envAdmins = (process.env.TELEGRAM_ADMIN_IDS || '')
+    .split(/[\s,]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (envAdmins.includes(String(userId))) {
+    return true;
+  }
+
+  // 3. التحقق عبر Telegram API مع كاش لمدة دقيقتين
+  const cacheKey = `${chatId}:${userId}`;
+  const now = Date.now();
+  const cached = adminStatusCache.get(cacheKey);
+  if (cached && now - cached.ts < ADMIN_CACHE_TTL_MS) {
+    return cached.isAdmin;
+  }
+
+  if (adminStatusCache.size > 500) {
+    for (const [k, v] of adminStatusCache.entries()) {
+      if (now - v.ts > ADMIN_CACHE_TTL_MS) adminStatusCache.delete(k);
+    }
+  }
+
+  try {
+    const res = await telegramApi(token, 'getChatMember', {
+      chat_id: chatId,
+      user_id: userId,
+    });
+    const status = res?.result?.status;
+    const isAdmin = Boolean(res?.ok && (status === 'creator' || status === 'administrator'));
+    adminStatusCache.set(cacheKey, { isAdmin, ts: now });
+    return isAdmin;
+  } catch (err) {
+    console.error('getChatMember failed:', err);
+    return false;
+  }
 }
 
 let cachedBotInfo = null;
@@ -254,47 +314,106 @@ function isReplyToBot(message, botInfo) {
   return false;
 }
 
-/**
- * Checks if the group message mentions one of the wake names
- * (لمام، ملم، ذكاء ملم، لمّا) AND looks like a question or request.
- */
-function matchesWakeWordAndQuestion(rawText) {
+function isReplyToOtherUser(message, botInfo) {
+  const replyMsg = message?.reply_to_message;
+  if (!replyMsg) return false;
+  if (isReplyToBot(message, botInfo)) return false;
+  const repliedText = (replyMsg.text || replyMsg.caption || '').trim();
+  return repliedText.length > 0;
+}
+
+const QUESTION_OR_REQUEST_PATTERN =
+  /(?:كيف|ايش|وش|شنو|شو|ازاي|شلون|ما\s+هو|ما\s+هي|ماهو|ماهي|هل|متى|وين|اين|ليش|لماذا|كم|ابغى|ابي|ابغا|عايز|بدي|اريد|احتاج|ممكن|تقدر|ساعدني|ساعدنا|اشرح|وضح|عرفني|لخص|فصل|رابط|شروط|تقديم|تسجيل|منحه|منح|تخصص|سيره|خطاب|توصيه|ايلتس|توفل|اختبار|دليل|مكتبه|تطوع|ielts|toefl|sat|csca|cv)/i;
+
+function hasDirectLamamName(rawText) {
   const withoutDiacritics = rawText.replace(/[\u064B-\u0652\u0670]/g, '');
   const normalized = normalizeArabic(rawText);
 
-  const hasExactShaddaLamma = /(?:^|[\s،.؟?!])لمّا(?=$|[\s،.؟?!:])/.test(rawText);
-  const hasWakeWord =
+  const hasExactShaddaLamma = /(?:^|[\s،.؟?!:])لمّا(?=$|[\s،.؟?!:])/.test(rawText);
+  return (
     hasExactShaddaLamma ||
-    /(?:^|[\s،.؟?!])(?:لمام|اللمام|يا\s*لمام|يالمام|ملم|بملم|لملم|يا\s*ملم|ياملم|ذكاء\s+ملم|يا\s*لما)(?=$|[\s،.؟?!:])/.test(
+    /(?:^|[\s،.؟?!:])(?:لمام|اللمام|يا\s*لمام|يالمام|ذكاء\s+ملم|يا\s*لما)(?=$|[\s،.؟?!:])/.test(
       normalized
     ) ||
-    /(?:^|[\s،.؟?!])(?:لمام|مُلم|ملم|ذكاء\s+مُلم|ذكاء\s+ملم)(?=$|[\s،.؟?!:])/.test(
-      withoutDiacritics
-    );
+    /(?:^|[\s،.؟?!:])(?:لمام|ذكاء\s+مُلم|ذكاء\s+ملم)(?=$|[\s،.؟?!:])/.test(withoutDiacritics)
+  );
+}
 
-  if (!hasWakeWord) return false;
+function hasStandaloneOrVocativeMolim(rawText) {
+  const normalized = normalizeArabic(rawText);
+  return (
+    normalized === 'ملم' ||
+    /(?:^|[\s،.؟?!:])(?:يا\s*ملم|ياملم)(?=$|[\s،.؟?!:])/.test(normalized)
+  );
+}
 
-  // استبعاد رسائل الشكر أو المدح العابرة إذا لم تحتوِ على سؤال أو طلب
-  const hasQuestionMark = /[؟?]/.test(rawText);
-  const questionOrRequestPattern =
-    /(?:كيف|ايش|وش|شنو|شو|ما\s+هو|ما\s+هي|ماهو|ماهي|هل|متى|وين|اين|ليش|لماذا|كم|ابغى|ابي|اريد|احتاج|ممكن|تقدر|ساعدني|ساعدنا|اشرح|وضح|عرفني|رابط|شروط|تقديم|تسجيل|منحه|منح|تخصص|سيره|خطاب|ايلتس|توفل|اختبار|ielts|toefl|sat|csca|cv)/i;
+function hasAnyWakeCall(rawText, botUsername) {
+  return (
+    isBotMentioned({ entities: [] }, rawText, botUsername) ||
+    hasDirectLamamName(rawText) ||
+    hasStandaloneOrVocativeMolim(rawText)
+  );
+}
 
-  if (hasQuestionMark || questionOrRequestPattern.test(normalized)) {
+/**
+ * Checks if a message mentions platform wake names (لمام / ملم / ذكاء ملم / لمّا).
+ * - Direct call to Lamam (لمام / يا لمام) always responds (including friendly jokes & compliments).
+ * - Mentions of "ملم" alone only trigger if vocative ("يا ملم") or accompanied by a question/request.
+ */
+function matchesWakeWord(rawText) {
+  if (hasDirectLamamName(rawText)) return true;
+
+  const withoutDiacritics = rawText.replace(/[\u064B-\u0652\u0670]/g, '');
+  const normalized = normalizeArabic(rawText);
+  const hasMolimWord =
+    /(?:^|[\s،.؟?!:])(?:ملم|بملم|لملم|يا\s*ملم|ياملم)(?=$|[\s،.؟?!:])/.test(normalized) ||
+    /(?:^|[\s،.؟?!:])(?:مُلم|ملم)(?=$|[\s،.؟?!:])/.test(withoutDiacritics);
+
+  if (!hasMolimWord) return false;
+
+  if (/[؟?]/.test(rawText) || QUESTION_OR_REQUEST_PATTERN.test(normalized)) {
     return true;
   }
 
-  // إذا كانت موجهة بالنداء المباشر "يا لمام ..." أو "يا ملم ..." وليست مجرد شكر
   const praiseOnlyPattern =
     /^(?:شكرا|شكراً|يعطيك\s+العافيه|ما\s+قصرت|جزاك\s+الله\s+خير|تسلم|الله\s+يسعدك|رهيب|ممتاز|كفو|مشكور)\b/;
-  const strippedWake = normalized
-    .replace(/(?:يا\s*)?(?:لمام|ملم|لما|ذكاء\s+ملم)/g, '')
-    .trim();
-
+  const strippedWake = normalized.replace(/(?:يا\s*)?(?:ملم|بملم|لملم)/g, '').trim();
   if (!strippedWake || praiseOnlyPattern.test(strippedWake)) {
     return false;
   }
 
-  return /(?:^|[\s،])يا\s*(?:لمام|ملم|لما)\b/.test(normalized);
+  return /(?:^|[\s،])يا\s*ملم\b/.test(normalized);
+}
+
+function extractReplyInstruction(rawText, botUsername) {
+  let cleaned = String(rawText || '');
+  if (botUsername) {
+    cleaned = cleaned.replace(new RegExp(`@${botUsername}`, 'gi'), ' ');
+  }
+  cleaned = cleaned
+    .replace(/[\u064B-\u0652\u0670]/g, '')
+    .replace(/(?:يا\s*)?(?:اللمام|يالمام|لمام|لمّا|ذكاء\s+ملم|مُلم|ملم)/gi, ' ')
+    .replace(/^(?:[\s،.؟?!:]+)|(?:[\s،.؟?!:]+)$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const pureSummonOnly =
+    /^(?:جاوبه|جاوب|جاوب عليه|جاوبها|رد عليه|رد عليها|رد|ساعده|ساعدها|افيده|أفيده|فيده|فيدنا|تفضل|هلا|بالله|لو سمحت|ممكن|تكفى)$/i;
+
+  if (!cleaned || pureSummonOnly.test(cleaned)) {
+    return '';
+  }
+  return cleaned;
+}
+
+function isOnlyWakeCall(rawText, botUsername) {
+  return extractReplyInstruction(rawText, botUsername) === '';
+}
+
+function isPureSocialBanter(rawText) {
+  if (!rawText || /[؟?]/.test(rawText)) return false;
+  const normalized = normalizeArabic(rawText);
+  return !QUESTION_OR_REQUEST_PATTERN.test(normalized);
 }
 
 function shouldRespondInGroup(message, text, botInfo) {
@@ -304,7 +423,12 @@ function shouldRespondInGroup(message, text, botInfo) {
   if (isReplyToBot(message, botInfo)) return true;
   if (isBotMentioned(message, text, botInfo.username)) return true;
 
-  return matchesWakeWordAndQuestion(text);
+  // إذا ردّ عضو على رسالة عضو آخر وذكر لمام أو ملم: يرد لمام على سؤال العضو الأصلي
+  if (isReplyToOtherUser(message, botInfo) && hasAnyWakeCall(text, botInfo.username)) {
+    return true;
+  }
+
+  return matchesWakeWord(text);
 }
 
 function buildAllowedGroupsLines(displayGroups) {
@@ -318,10 +442,7 @@ function buildOfficialGroupsKeyboard(displayGroups) {
   return {
     inline_keyboard: [
       ...groupRows,
-      [
-        { text: '📢 قناة مُلم للمنح', url: MOLIM_TELEGRAM_CHANNEL_URL },
-        { text: '🌐 موقع مُلم', url: SITE_BASE_URL },
-      ],
+      [{ text: '🌐 موقع مُلم', url: SITE_BASE_URL }],
     ],
   };
 }
@@ -329,11 +450,12 @@ function buildOfficialGroupsKeyboard(displayGroups) {
 function buildPrivateChatReply(displayGroups) {
   return (
     'أهلاً بك! أنا <b>لمام</b>، المساعد الذكي لمنصة مُلم 🎓\n\n' +
-    'عذراً، أنا <b>لا أرد على الاستفسارات في المحادثات الخاصة</b>، وأعمل فقط داخل القروبات الرسمية لمنصة مُلم على تيليجرام.\n\n' +
-    'انضم إلينا في قروباتنا الرسمية لطرح سؤالك:\n' +
+    'عذراً، أنا <b>لا أرد على الاستفسارات في المحادثات الخاصة</b>، وأعمل فقط داخل قروب المناقشة الرسمي لمنصة مُلم على تيليجرام.\n\n' +
+    'انضم إلينا لطرح سؤالك ومتابعة المنح:\n' +
     `${buildAllowedGroupsLines(displayGroups)}\n\n` +
     'لطرح سؤالك داخل القروب:\n' +
-    '• اذكر كلمة <b>لمام</b> أو <b>ملم</b> أو <b>ذكاء ملم</b> مع سؤالك\n' +
+    '• اذكر كلمة <b>لمام</b> أو <b>ملم</b> مع سؤالك\n' +
+    '• أو اعمل رد (Reply) على سؤال أي عضو واكتب <b>لمام</b> لأجيب عليه\n' +
     '• أو اعمل لي منشن <code>@</code> أو رد (Reply) على رسالتي\n\n' +
     `كما يمكنك استخدام لمام مباشرة عبر الموقع:\n${SITE_BASE_URL}`
   );
@@ -342,28 +464,74 @@ function buildPrivateChatReply(displayGroups) {
 function buildUnauthorizedGroupReply(displayGroups) {
   return (
     'أهلاً بكم! أنا <b>لمام</b>، المساعد الذكي لمنصة مُلم 🎓\n\n' +
-    'عذراً، أنا <b>لا أرد على الاستفسارات في هذا القروب</b>، وأعمل حصرياً داخل القروبات الرسمية لمنصة مُلم فقط.\n\n' +
-    'للاستفادة من لمام وطرح أسئلتك حول المنح الدراسية، انضم إلينا في قروباتنا الرسمية:\n' +
+    'عذراً، أنا <b>لا أرد على الاستفسارات في هذا القروب</b>، وأعمل حصرياً داخل قروب المناقشة الرسمي لمنصة مُلم فقط.\n\n' +
+    'للاستفادة من لمام وطرح أسئلتك حول المنح الدراسية، انضم إلينا هنا:\n' +
     `${buildAllowedGroupsLines(displayGroups)}\n\n` +
     `كما يمكنك التحدث معي مباشرة عبر الموقع:\n${SITE_BASE_URL}`
   );
 }
 
 const GROUP_HELP_REPLY =
-  'أهلاً بكم! أنا **لمام**، المساعد الذكي لمنصة مُلم.\n\n' +
-  'أجيب عن استفساراتكم في القروب حول المنح الدراسية، شروط التقديم، السيرة الذاتية، خطاب النية، واختبارات اللغة (IELTS / TOEFL / SAT / CSCA).\n\n' +
+  'أهلاً بكم! أنا <b>لمام</b>، المساعد الذكي لمنصة مُلم 🎓\n\n' +
+  'أجيب عن استفساراتكم حول المنح الدراسية، شروط التقديم، السيرة الذاتية، خطاب النية، واختبارات اللغة (IELTS / TOEFL / SAT / CSCA).\n\n' +
   'لطرح سؤال في القروب:\n' +
-  '• اذكر **لمام** أو **ملم** أو **ذكاء ملم** أو **لمّا** ضمن سؤالك\n' +
-  '• أو اعمل لي منشن `@` أو رد (Reply) على رسالتي';
+  '• اذكر <b>لمام</b> أو <b>ذكاء ملم</b> ضمن سؤالك\n' +
+  '• أو اعمل رد (Reply) على سؤال أي عضو واكتب <b>لمام</b> وسأجيب عليه مباشرة\n' +
+  '• أو اعمل لي منشن <code>@</code> أو رد (Reply) على رسالتي';
 
-function formatForTelegram(replyText) {
-  // تحويل الروابط النسبية مثل [صفحة المنح](/scholarships) إلى روابط كاملة
-  return replyText.replace(/\[([^\]]+)\]\((\/[^)]*)\)/g, (_, label, path) => {
+function formatMarkdownToTelegramHtml(rawText) {
+  let text = String(rawText || '').replace(/\r\n/g, '\n');
+
+  // 1. تحويل الروابط النسبية [نص](/مسار) إلى روابط كاملة
+  text = text.replace(/\[([^\]]+)\]\((\/[^)]*)\)/g, (_, label, path) => {
     return `[${label}](${SITE_BASE_URL}${path})`;
   });
+
+  // 2. حفظ الروابط الكاملة في عناصر نائبة للحفاظ على _ داخل الروابط
+  const linkPlaceholders = [];
+  text = text.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, label, url) => {
+    const token = `\u0000LNK${linkPlaceholders.length}\u0000`;
+    linkPlaceholders.push(`<a href="${escapeHtmlAttr(url)}">${escapeHtml(label)}</a>`);
+    return token;
+  });
+
+  // 3. حفظ مقاطع الكود المضمنة
+  const codePlaceholders = [];
+  text = text.replace(/`([^`\n]+)`/g, (_, code) => {
+    const token = `\u0000CODE${codePlaceholders.length}\u0000`;
+    codePlaceholders.push(`<code>${escapeHtml(code)}</code>`);
+    return token;
+  });
+
+  // 4. ترميز رموز HTML الخاصة فقط (دون المساس بشرطة السطر السفلي _)
+  text = escapeHtml(text);
+
+  // 5. تحويل العناوين العرضية أو الفواصل إن وُجدت إلى نص عريض نظيف
+  text = text.replace(/^#{1,6}\s+(.+)$/gm, '<b>$1</b>');
+  text = text.replace(/^\s*-{3,}\s*$/gm, '');
+
+  // 6. تحويل **نص** إلى <b>نص</b> مع تنظيف أي نجمتين غير مغلقة
+  text = text.replace(/\*\*([^\n*]+?)\*\*/g, '<b>$1</b>');
+  text = text.replace(/\*\*/g, '');
+
+  // 7. استعادة الكود والروابط
+  text = text.replace(/\u0000CODE(\d+)\u0000/g, (_, i) => codePlaceholders[Number(i)] || '');
+  text = text.replace(/\u0000LNK(\d+)\u0000/g, (_, i) => linkPlaceholders[Number(i)] || '');
+
+  return text.replace(/\n{3,}/g, '\n\n').trim();
 }
 
-function splitTelegramMessage(text, maxLen = 4000) {
+function stripHtmlToPlainText(htmlText) {
+  return String(htmlText || '')
+    .replace(/<a\s+href="([^"]+)"[^>]*>([^<]+)<\/a>/gi, '$2 ($1)')
+    .replace(/<\/?(?:b|strong|i|em|code|pre|u|s)>/gi, '')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, '&');
+}
+
+function splitTelegramMessage(text, maxLen = 3400) {
   if (text.length <= maxLen) return [text];
   const chunks = [];
   let remaining = text;
@@ -381,6 +549,37 @@ function splitTelegramMessage(text, maxLen = 4000) {
   return chunks;
 }
 
+function prepareTelegramChunks(text, parseMode = 'HTML', isPreformattedHtml = false) {
+  if (isPreformattedHtml || parseMode !== 'HTML') {
+    return splitTelegramMessage(text, 4000);
+  }
+
+  const rawChunks = splitTelegramMessage(text, 3200);
+  const htmlChunks = [];
+
+  const pushFormatted = (rawChunk) => {
+    const html = formatMarkdownToTelegramHtml(rawChunk);
+    if (html.length <= 4000 || rawChunk.length <= 400) {
+      htmlChunks.push(html);
+      return;
+    }
+    const smallerParts = splitTelegramMessage(rawChunk, Math.max(400, Math.floor(rawChunk.length / 2)));
+    if (smallerParts.length <= 1) {
+      htmlChunks.push(html.slice(0, 4000));
+      return;
+    }
+    for (const part of smallerParts) {
+      pushFormatted(part);
+    }
+  };
+
+  for (const rc of rawChunks) {
+    pushFormatted(rc);
+  }
+
+  return htmlChunks;
+}
+
 async function sendTelegramReply(
   token,
   chatId,
@@ -389,17 +588,22 @@ async function sendTelegramReply(
   messageThreadId = null,
   includeButtons = true,
   customKeyboard = null,
-  parseMode = 'Markdown'
+  parseMode = 'HTML',
+  isPreformattedHtml = false
 ) {
-  const chunks = splitTelegramMessage(text);
+  const chunks = prepareTelegramChunks(text, parseMode, isPreformattedHtml);
   for (let i = 0; i < chunks.length; i++) {
     const isLast = i === chunks.length - 1;
+    const formattedChunk = chunks[i];
+
     const basePayload = {
       chat_id: chatId,
-      text: chunks[i],
+      text: formattedChunk,
       disable_web_page_preview: true,
       ...(messageThreadId ? { message_thread_id: messageThreadId } : {}),
-      ...(i === 0 && replyToMessageId ? { reply_to_message_id: replyToMessageId } : {}),
+      ...(i === 0 && replyToMessageId
+        ? { reply_to_message_id: replyToMessageId, allow_sending_without_reply: true }
+        : {}),
       ...(includeButtons && isLast
         ? { reply_markup: customKeyboard || MULIMM_INLINE_KEYBOARD }
         : {}),
@@ -414,9 +618,13 @@ async function sendTelegramReply(
       ...basePayload,
       parse_mode: parseMode,
     });
-    // إذا فشل تنسيق Markdown/HTML بسبب رموز غير مغلقة، أعد الإرسال كنص عادي
+    // إذا فشل تنسيق HTML لأي سبب، أعد الإرسال كنص عادي نظيف دون وسوم
     if (!res.ok) {
-      await telegramApi(token, 'sendMessage', basePayload);
+      console.error('Telegram sendMessage parse failed:', res.description || res);
+      await telegramApi(token, 'sendMessage', {
+        ...basePayload,
+        text: stripHtmlToPlainText(formattedChunk),
+      });
     }
   }
 }
@@ -485,7 +693,12 @@ export async function POST(req) {
 
     const message = update?.message;
 
-    if (!message || message.from?.is_bot) {
+    const isAnonymousGroupAdmin = Boolean(
+      message?.sender_chat?.id &&
+        message?.chat?.id &&
+        String(message.sender_chat.id) === String(message.chat.id)
+    );
+    if (!message || (message.from?.is_bot && !isAnonymousGroupAdmin)) {
       return Response.json({ ok: true });
     }
 
@@ -499,7 +712,7 @@ export async function POST(req) {
     const botInfo = await getBotInfo(token);
     const groupsConfig = getAllowedGroupsConfig();
 
-    // المحادثات الخاصة: رد تلقائي ثابت مع روابط القروبات الرسمية بدون تشغيل الذكاء الاصطناعي
+    // المحادثات الخاصة: رد تلقائي ثابت مع روابط القنوات الرسمية بدون تشغيل الذكاء الاصطناعي
     if (message.chat?.type === 'private') {
       await sendTelegramReply(
         token,
@@ -509,7 +722,8 @@ export async function POST(req) {
         null,
         true,
         buildOfficialGroupsKeyboard(groupsConfig.displayGroups),
-        'HTML'
+        'HTML',
+        true
       );
       return Response.json({ ok: true });
     }
@@ -529,16 +743,93 @@ export async function POST(req) {
           threadId,
           true,
           buildOfficialGroupsKeyboard(groupsConfig.displayGroups),
-          'HTML'
+          'HTML',
+          true
         );
       }
       return Response.json({ ok: true });
     }
 
+    // أوامر المشرفين للإرسال باسم لمام (# إعادة صياغة / $ نص حرفي)
+    const sayCmd = parseAdminSayCommand(rawText);
+    if (sayCmd) {
+      const adminAllowed = await isGroupAdmin(token, message);
+      if (adminAllowed) {
+        try {
+          await telegramApi(token, 'deleteMessage', {
+            chat_id: chatId,
+            message_id: message.message_id,
+          });
+        } catch (delErr) {
+          console.error('Failed to delete admin trigger message:', delErr);
+        }
+
+        const replyTargetId = message.reply_to_message?.message_id || null;
+
+        if (sayCmd.mode === 'verbatim') {
+          await sendTelegramReply(
+            token,
+            chatId,
+            sayCmd.content,
+            replyTargetId,
+            threadId,
+            false,
+            null,
+            null,
+            true
+          );
+          return Response.json({ ok: true });
+        }
+
+        await telegramApi(token, 'sendChatAction', {
+          chat_id: chatId,
+          action: 'typing',
+          ...(threadId ? { message_thread_id: threadId } : {}),
+        });
+
+        const repliedMsg = message.reply_to_message;
+        const repliedText = (repliedMsg?.text || repliedMsg?.caption || '').trim();
+        const repliedContext = repliedText
+          ? {
+              author: repliedMsg?.from?.first_name || 'أحد الأعضاء',
+              text: repliedText,
+            }
+          : null;
+
+        const rewritten = await generateLlamamRewrite({
+          instruction: sayCmd.content,
+          repliedContext,
+        });
+
+        await sendTelegramReply(
+          token,
+          chatId,
+          rewritten || sayCmd.content,
+          replyTargetId,
+          threadId,
+          false,
+          null,
+          'HTML',
+          false
+        );
+        return Response.json({ ok: true });
+      }
+    }
+
     // أوامر /start و /help في القروبات (عند توجيهها للبوت فقط)
     if (/^\/(start|help)(?:@\S+)?$/i.test(rawText)) {
       if (isBotMentioned(message, rawText, botInfo.username)) {
-        await sendTelegramReply(token, chatId, GROUP_HELP_REPLY, message.message_id, threadId);
+        await sendTelegramReply(
+          token,
+          chatId,
+          GROUP_HELP_REPLY,
+          message.message_id,
+          threadId,
+          true,
+          null,
+          'HTML',
+          true
+        );
       }
       return Response.json({ ok: true });
     }
@@ -547,31 +838,84 @@ export async function POST(req) {
       return Response.json({ ok: true });
     }
 
+    const replyToOther = isReplyToOtherUser(message, botInfo);
     const cleanedText = botInfo.username
       ? rawText.replace(new RegExp(`@${botInfo.username}`, 'gi'), '').trim()
       : rawText;
 
-    if (!cleanedText) {
-      await sendTelegramReply(
-        token,
-        chatId,
-        'أهلاً! تفضل بسؤالك عن المنح الدراسية أو منصة مُلم وسأساعدك فوراً.',
-        message.message_id,
-        threadId
-      );
-      return Response.json({ ok: true });
-    }
+    let history = [];
+    let ragQuery = cleanedText;
+    let replyTargetId = message.message_id;
+    let includeButtons = true;
 
-    if (cleanedText.length > MAX_MESSAGE_LENGTH) {
-      await sendTelegramReply(
-        token,
-        chatId,
-        'الرسالة طويلة جداً، يرجى اختصار سؤالك (الحد الأقصى 2000 حرف).',
-        message.message_id,
-        threadId,
-        false
-      );
-      return Response.json({ ok: true });
+    if (replyToOther) {
+      const repliedMsg = message.reply_to_message;
+      const repliedText = (repliedMsg.text || repliedMsg.caption || '').trim();
+      const askerName = repliedMsg.from?.first_name || 'أحد الأعضاء';
+      const extraInstruction = extractReplyInstruction(cleanedText, botInfo.username);
+
+      if (repliedText.length + extraInstruction.length > MAX_MESSAGE_LENGTH) {
+        await sendTelegramReply(
+          token,
+          chatId,
+          'السؤال طويل جداً، يرجى اختصاره (الحد الأقصى 2000 حرف).',
+          message.message_id,
+          threadId,
+          false,
+          null,
+          'HTML',
+          true
+        );
+        return Response.json({ ok: true });
+      }
+
+      ragQuery = extraInstruction ? `${repliedText} ${extraInstruction}` : repliedText;
+      const userMessage = extraInstruction
+        ? `سؤال من العضو (${askerName}) في القروب:\n${repliedText}\n\nطلب إضافي من العضو الذي استدعاك:\n${extraInstruction}`
+        : `سؤال من العضو (${askerName}) في القروب (تم استدعاؤك للإجابة على سؤاله مباشرة وباختصار مرتب):\n${repliedText}`;
+
+      history = [{ role: 'user', content: userMessage }];
+      replyTargetId = repliedMsg.message_id || message.message_id;
+      includeButtons = true;
+    } else {
+      const replyingToBot = isReplyToBot(message, botInfo);
+      if (!replyingToBot && (!cleanedText || isOnlyWakeCall(cleanedText, botInfo.username))) {
+        await sendTelegramReply(
+          token,
+          chatId,
+          'سمّ! تفضل بسؤالك وأنا حاضر أساعدك 😊',
+          message.message_id,
+          threadId,
+          false,
+          null,
+          'HTML',
+          true
+        );
+        return Response.json({ ok: true });
+      }
+
+      if (cleanedText.length > MAX_MESSAGE_LENGTH) {
+        await sendTelegramReply(
+          token,
+          chatId,
+          'الرسالة طويلة جداً، يرجى اختصار سؤالك (الحد الأقصى 2000 حرف).',
+          message.message_id,
+          threadId,
+          false,
+          null,
+          'HTML',
+          true
+        );
+        return Response.json({ ok: true });
+      }
+
+      if (replyingToBot && message.reply_to_message?.text) {
+        history.push({ role: 'assistant', content: message.reply_to_message.text });
+      }
+      history.push({ role: 'user', content: cleanedText });
+      ragQuery = cleanedText;
+      replyTargetId = message.message_id;
+      includeButtons = !isPureSocialBanter(cleanedText);
     }
 
     // فحص حدود الاستخدام لكل عضو ولكل قروب
@@ -585,6 +929,9 @@ export async function POST(req) {
           'عذراً، لقد وصلت للحد المؤقت للأسئلة (6 أسئلة كل 10 دقائق). يرجى المحاولة بعد قليل أو تصفح الموقع مباشرة.',
           message.message_id,
           threadId,
+          true,
+          null,
+          'HTML',
           true
         );
         return Response.json({ ok: true });
@@ -603,23 +950,24 @@ export async function POST(req) {
       ...(threadId ? { message_thread_id: threadId } : {}),
     });
 
-    const history = [];
-    if (isReplyToBot(message, botInfo) && message.reply_to_message?.text) {
-      history.push({ role: 'assistant', content: message.reply_to_message.text });
-    }
-    history.push({ role: 'user', content: cleanedText });
-
-    const aiReply = await generateLlamamText({ history, forTelegram: true });
-    const formattedReply = formatForTelegram(
-      aiReply || 'عذراً، لم أتمكن من توليد إجابة مناسبة الآن. حاول إعادة صياغة سؤالك.'
-    );
+    const aiReply = await generateLlamamText({
+      history,
+      forTelegram: true,
+      searchQuery: ragQuery,
+    });
+    const finalReply =
+      aiReply || 'عذراً، لم أتمكن من توليد إجابة مناسبة الآن. حاول إعادة صياغة سؤالك.';
 
     await sendTelegramReply(
       token,
       chatId,
-      formattedReply,
-      message.chat?.type !== 'private' ? message.message_id : null,
-      threadId
+      finalReply,
+      replyTargetId,
+      threadId,
+      includeButtons,
+      null,
+      'HTML',
+      false
     );
 
     return Response.json({ ok: true });

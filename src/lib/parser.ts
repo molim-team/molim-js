@@ -14,6 +14,7 @@ export interface ParsedScholarship {
   degree: string;
   language: string;
   open: boolean;
+  openExplicit?: boolean;
   open_date: string;
   deadline: string;
   description: string;
@@ -245,6 +246,78 @@ const MONTHS_MAP: Record<string, string> = {
   ديسمبر: "12",
 };
 
+const EN_MONTHS_MAP: Record<string, string> = {
+  january: "01",
+  jan: "01",
+  february: "02",
+  feb: "02",
+  march: "03",
+  mar: "03",
+  april: "04",
+  apr: "04",
+  may: "05",
+  june: "06",
+  jun: "06",
+  july: "07",
+  jul: "07",
+  august: "08",
+  aug: "08",
+  september: "09",
+  sept: "09",
+  sep: "09",
+  october: "10",
+  oct: "10",
+  november: "11",
+  nov: "11",
+  december: "12",
+  dec: "12",
+};
+
+export function extractIsoFromFlag(flag?: string): string {
+  if (!flag) return "";
+  const match = flag.trim().match(/\/(?:w\d+\/)?([a-z]{2})\.(?:png|svg|webp|jpg)/i);
+  return match ? match[1].toLowerCase() : "";
+}
+
+export function resolveCountryFromText(
+  rawCountry: string,
+  isoHint?: string
+): { country: string; flag: string; iso: string } {
+  const cleanHint = (isoHint || "").trim().toLowerCase();
+  if (/^[a-z]{2}$/.test(cleanHint)) {
+    const standardAr = ISO_TO_STANDARD_ARABIC[cleanHint] || rawCountry.trim();
+    if (standardAr) {
+      return {
+        country: standardAr,
+        flag: `https://flagcdn.com/w40/${cleanHint}.png`,
+        iso: cleanHint,
+      };
+    }
+  }
+
+  const trimmed = (rawCountry || "").trim();
+  if (!trimmed) return { country: "", flag: "", iso: "" };
+
+  let matchedIso = "";
+  let matchedAlias = "";
+  for (const [alias, iso] of Object.entries(COUNTRY_MAP)) {
+    if (trimmed.includes(alias) && alias.length > matchedAlias.length) {
+      matchedAlias = alias;
+      matchedIso = iso;
+    }
+  }
+
+  if (matchedIso) {
+    return {
+      country: ISO_TO_STANDARD_ARABIC[matchedIso] || matchedAlias,
+      flag: `https://flagcdn.com/w40/${matchedIso}.png`,
+      iso: matchedIso,
+    };
+  }
+
+  return { country: trimmed, flag: "", iso: "" };
+}
+
 function parseArabicDate(str: string): string {
   if (!str) return "";
   const isoMatch = str.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
@@ -275,6 +348,53 @@ function parseArabicDate(str: string): string {
     }
   }
 
+  // English month formats: "15 May 2026", "May 15, 2026", "15 Oct 2026"
+  const lower = str.toLowerCase();
+  for (const [mName, mNum] of Object.entries(EN_MONTHS_MAP)) {
+    const mRegex = new RegExp(`\\b${mName}\\b`, "i");
+    if (mRegex.test(lower)) {
+      const dayFirst = lower.match(new RegExp(`(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${mName}\\b[^\\d]*(20\\d{2})`, "i"));
+      if (dayFirst) {
+        return `${dayFirst[2]}-${mNum}-${dayFirst[1].padStart(2, "0")}`;
+      }
+      const monthFirst = lower.match(new RegExp(`\\b${mName}\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,|\\s)+\\s*(20\\d{2})`, "i"));
+      if (monthFirst) {
+        return `${monthFirst[2]}-${mNum}-${monthFirst[1].padStart(2, "0")}`;
+      }
+    }
+  }
+
+  return "";
+}
+
+const DESCRIPTIVE_DATE_PATTERNS: Array<{ pattern: RegExp; normalized?: string }> = [
+  { pattern: /مفتوح(?:ة)?\s+(?:طوال|على\s+مدار)\s+(?:العام|السنة)/ },
+  { pattern: /طوال\s+(?:العام|السنة)/, normalized: "مفتوحة طوال العام" },
+  { pattern: /ي[ُ]?\s*علن\s+لاحق[اًاً]?/, normalized: "يُعلن لاحقاً" },
+  { pattern: /يحدد\s+لاحق[اًاً]?/, normalized: "يُحدد لاحقاً" },
+  { pattern: /مستمر(?:ة)?/ },
+  { pattern: /غير\s+محدد(?:ة)?/, normalized: "غير محدد" },
+  { pattern: /open\s+year[- ]?round|rolling\s+(?:basis|admissions?|deadline)/i, normalized: "مفتوحة طوال العام" },
+  { pattern: /to\s+be\s+announced|tba/i, normalized: "يُعلن لاحقاً" },
+];
+
+function extractDateOrText(raw: string): string {
+  if (!raw) return "";
+  const numericDate = parseArabicDate(raw);
+  if (numericDate) return numericDate;
+
+  const afterColon = raw.includes(":") || raw.includes("：")
+    ? raw.split(/[:：]/).slice(1).join(":").trim()
+    : raw.trim();
+  const candidate = cleanDecorations(afterColon || raw);
+  if (!candidate) return "";
+
+  for (const entry of DESCRIPTIVE_DATE_PATTERNS) {
+    if (entry.pattern.test(candidate)) {
+      return entry.normalized || candidate;
+    }
+  }
+
   return "";
 }
 
@@ -282,8 +402,10 @@ function parseArabicDate(str: string): string {
 // الفعلي في التصنيف هو على الكلمات المفتاحية وعلامة ":" — الرموز هنا
 // بتُستخدم بس للتنظيف (إزالتها من القيم النهائية) وللكشف عن أن سطر
 // معين "معدود بنقطة" (bullet) بغض النظر عن شكل الرمز المستخدم.
-const DECORATIVE_CLASS =
-  "\\p{Emoji_Presentation}\\p{Extended_Pictographic}\\u25A0-\\u25FF\\u2600-\\u26FF\\u2700-\\u27BF✦◈═🔷️🟠🏛🔗📣📝📌🎁📚📂📋💬•\\-\\*";
+const DECORATIVE_SYMBOLS_CLASS =
+  "\\p{Emoji_Presentation}\\p{Extended_Pictographic}\\u25A0-\\u25FF\\u2600-\\u26FF\\u2700-\\u27BF✦◈═🔷️🟠🏛🔗📣📝📌🎁📚📂📋💬•";
+
+const DECORATIVE_CLASS = `${DECORATIVE_SYMBOLS_CLASS}\\-\\*`;
 
 const LEADING_BULLET_REGEX = new RegExp(
   `^[\\s\\uFE0F\\u200B-\\u200D]*[${DECORATIVE_CLASS}\\+]`,
@@ -293,7 +415,7 @@ const LEADING_BULLET_REGEX = new RegExp(
 function cleanDecorations(str: string): string {
   if (!str) return "";
   return str
-    .replace(new RegExp(`[${DECORATIVE_CLASS}]`, "gu"), "")
+    .replace(new RegExp(`[${DECORATIVE_SYMBOLS_CLASS}]`, "gu"), "")
     .replace(/[\uFE0F\u200B-\u200D\uFEFF]/gu, "")
     .replace(/^[\s:—–\-\*\•\+]+|[\s:—–\-\*\•\+]+$/g, "")
     .trim();
@@ -468,6 +590,7 @@ export function parseScholarshipText(rawText: string): ParsedScholarship {
   let degree = "";
   let language = "";
   let open = true;
+  let openExplicit = false;
   let open_date = "";
   let deadline = "";
   let link = "";
@@ -483,6 +606,18 @@ export function parseScholarshipText(rawText: string): ParsedScholarship {
   const optionalFiles: string[] = [];
 
   const extraSections: ExtraSection[] = [];
+
+  const parseStatusValue = (str: string) => {
+    const clean = str.trim();
+    if (!clean) return;
+    if (clean.includes("مغلق") || clean.includes("منته")) {
+      open = false;
+      openExplicit = true;
+    } else if (clean.includes("مفتوح") || clean.includes("متاح")) {
+      open = true;
+      openExplicit = true;
+    }
+  };
 
   // Mechanical Field Extractor Helper
   const extractMechanicalFromLine = (line: string) => {
@@ -508,19 +643,19 @@ export function parseScholarshipText(rawText: string): ParsedScholarship {
     if (cleanL.includes("حالة التقديم") || cleanL.includes("حالة المنحة")) {
       const val = cleanL.split(/[:：]/)[1];
       if (val && val.trim()) {
-        open = !val.includes("مغلق");
-      } else if (itemVal.includes("مغلق")) {
-        open = false;
+        parseStatusValue(val);
+      } else if (itemVal) {
+        parseStatusValue(itemVal);
       }
       return true;
     }
     if (cleanL.includes("موعد فتح") || cleanL.includes("بداية التقديم") || cleanL.includes("تاريخ البدء")) {
-      const parsed = parseArabicDate(cleanL) || parseArabicDate(itemVal);
+      const parsed = extractDateOrText(cleanL) || extractDateOrText(itemVal);
       if (parsed) open_date = parsed;
       return true;
     }
     if (cleanL.includes("موعد إغلاق") || cleanL.includes("تاريخ إغلاق") || cleanL.includes("آخر موعد") || cleanL.includes("انتهاء التقديم")) {
-      const parsed = parseArabicDate(cleanL) || parseArabicDate(itemVal);
+      const parsed = extractDateOrText(cleanL) || extractDateOrText(itemVal);
       if (parsed) deadline = parsed;
       return true;
     }
@@ -537,15 +672,15 @@ export function parseScholarshipText(rawText: string): ParsedScholarship {
       }
       if (bTitle.includes("المراحل") && items.length > 0) degree = items.join("، ");
       if (bTitle.includes("لغة") && items.length > 0) language = items.join("، ");
-      if (bTitle.includes("حالة")) {
-        if (items.some((it) => it.includes("مغلق"))) open = false;
+      if (bTitle.includes("حالة") && items.length > 0) {
+        for (const it of items) parseStatusValue(it);
       }
-      if (bTitle.includes("فتح") && items.length > 0) {
-        const parsed = parseArabicDate(items.join(" "));
+      if ((bTitle.includes("فتح") || bTitle.includes("بداية") || bTitle.includes("البدء")) && items.length > 0 && !open_date) {
+        const parsed = extractDateOrText(items.join(" "));
         if (parsed) open_date = parsed;
       }
-      if (bTitle.includes("إغلاق") && items.length > 0) {
-        const parsed = parseArabicDate(items.join(" "));
+      if ((bTitle.includes("إغلاق") || bTitle.includes("آخر موعد") || bTitle.includes("انتهاء")) && items.length > 0 && !deadline) {
+        const parsed = extractDateOrText(items.join(" "));
         if (parsed) deadline = parsed;
       }
       continue;
@@ -561,25 +696,25 @@ export function parseScholarshipText(rawText: string): ParsedScholarship {
           currentMechanicalField = "country";
           const val = cleanL.split(/[:：]/)[1];
           if (val && val.trim()) countryRaw = val.trim();
-        } else if (cleanL.includes("المراحل الدراسية")) {
+        } else if (cleanL.includes("المراحل الدراسية") || cleanL.includes("المرحلة الدراسية")) {
           currentMechanicalField = "degree";
           const val = cleanL.split(/[:：]/)[1];
           if (val && val.trim()) degree = val.trim();
-        } else if (cleanL.includes("لغة الدراسة")) {
+        } else if (cleanL.includes("لغة الدراسة") || cleanL.includes("اللغة")) {
           currentMechanicalField = "language";
           const val = cleanL.split(/[:：]/)[1];
           if (val && val.trim()) language = val.trim();
-        } else if (cleanL.includes("حالة التقديم")) {
+        } else if (cleanL.includes("حالة التقديم") || cleanL.includes("حالة المنحة")) {
           currentMechanicalField = "status";
           const val = cleanL.split(/[:：]/)[1];
-          if (val && val.trim()) open = !val.includes("مغلق");
-        } else if (cleanL.includes("موعد فتح")) {
+          if (val && val.trim()) parseStatusValue(val);
+        } else if (cleanL.includes("موعد فتح") || cleanL.includes("بداية التقديم") || cleanL.includes("تاريخ البدء")) {
           currentMechanicalField = "open_date";
-          const parsed = parseArabicDate(cleanL);
+          const parsed = extractDateOrText(cleanL);
           if (parsed) open_date = parsed;
-        } else if (cleanL.includes("موعد إغلاق")) {
+        } else if (cleanL.includes("موعد إغلاق") || cleanL.includes("تاريخ إغلاق") || cleanL.includes("آخر موعد") || cleanL.includes("انتهاء التقديم")) {
           currentMechanicalField = "deadline";
-          const parsed = parseArabicDate(cleanL);
+          const parsed = extractDateOrText(cleanL);
           if (parsed) deadline = parsed;
         } else if (currentMechanicalField && itemVal) {
           if (currentMechanicalField === "country" && !countryRaw) {
@@ -589,12 +724,12 @@ export function parseScholarshipText(rawText: string): ParsedScholarship {
           } else if (currentMechanicalField === "language") {
             language = language ? `${language}، ${itemVal}` : itemVal;
           } else if (currentMechanicalField === "status") {
-            if (itemVal.includes("مغلق")) open = false;
+            parseStatusValue(itemVal);
           } else if (currentMechanicalField === "open_date" && !open_date) {
-            const parsed = parseArabicDate(itemVal);
+            const parsed = extractDateOrText(itemVal);
             if (parsed) open_date = parsed;
           } else if (currentMechanicalField === "deadline" && !deadline) {
-            const parsed = parseArabicDate(itemVal);
+            const parsed = extractDateOrText(itemVal);
             if (parsed) deadline = parsed;
           }
         }
@@ -756,6 +891,7 @@ export function parseScholarshipText(rawText: string): ParsedScholarship {
     degree,
     language,
     open,
+    openExplicit,
     open_date,
     deadline,
     description,

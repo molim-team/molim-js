@@ -90,6 +90,14 @@ function searchScholarships(query, limit = 6) {
     .map((x) => x.s);
 }
 
+function normalizeMolimDiscussionLink(link) {
+  if (!link) return null;
+  if (/t\.me\/molim_/i.test(link)) {
+    return 'https://t.me/Molim_Grants';
+  }
+  return link;
+}
+
 function buildScholarshipContext(scholarships, { forTelegram = false } = {}) {
   if (!scholarships || scholarships.length === 0) return '';
 
@@ -100,12 +108,13 @@ function buildScholarshipContext(scholarships, { forTelegram = false } = {}) {
     const molimUrl = forTelegram
       ? `https://molim.team/scholarship/${s.id}`
       : `[صفحة المنحة](/scholarship/${s.id})`;
+    const discussionUrl = normalizeMolimDiscussionLink(s.discussionLink);
 
     const parts = [
       `• اسم المنحة: ${s.name}${s.name_en ? ` (${s.name_en})` : ''}`,
       `  صفحة المنحة في مُلم: ${molimUrl}`,
       s.link ? `  الرابط الرسمي للتقديم: ${s.link}` : null,
-      s.discussionLink ? `  قروب المناقشة الرسمي: ${s.discussionLink}` : null,
+      discussionUrl ? `  قروب المناقشة الرسمي: ${discussionUrl}` : null,
       s.country ? `  الدولة: ${s.country}` : null,
       s.degree ? `  الدرجة: ${s.degree}` : null,
       s.language ? `  اللغة: ${s.language}` : null,
@@ -481,31 +490,40 @@ export async function buildLlamamSystemPrompt(userQueryText, { forTelegram = fal
   ).join(' | ');
 
   const telegramInstruction = forTelegram
-    ? '\n\nملاحظة قناة تيليجرام:\n• أنت ترد الآن عبر تيليجرام (قروب أو محادثة خاصة)، لذا اجعل إجابتك مركزة ومباشرة ومناسبة للقراءة السريعة في تيليجرام، واستخدم روابط كاملة تبدأ بـ https://molim.team عند توجيه المستخدم لصفحة أو دليل في الموقع.'
+    ? '\n\nملاحظة قناة تيليجرام:\n• أنت ترد الآن عبر تيليجرام، لذا اجعل إجابتك مرتبة وسريعة القراءة ومختصرة بالأساسيات المهمة مع روابط كاملة تبدأ بـ https://molim.team عند توجيه المستخدم لصفحة أو دليل في الموقع، ولا تفصّل بزيادة إلا إذا طلب المستخدم التفصيل.'
     : '';
 
   const todayIso = new Date().toISOString().slice(0, 10);
 
   return (
-    `أنت مساعد ذكي اسمك لمام في منصة مُلم (molim.team)، المنصة العربية الشاملة للمنح الدراسية والتطوير الأكاديمي. تاريخ اليوم هو ${todayIso}. اعتمد دائماً على "الحالة الحالية" المحسوبة في بيانات المنح المرفقة (مفتوحة أو مغلقة) ولا تفترض غير ذلك. ` +
-    'نطاق عملك محدد ومقتصر حصراً على: المنح الدراسية، السيرة الذاتية (CV)، خطاب الحافز/النية، خطابات التوصية، اختبارات اللغة والقبول (IELTS, TOEFL, SAT, CSCA)، القبول الجامعي، التطوع وفريق مُلم، والدراسة والخدمات التعليمية في منصة مُلم. ' +
-    'إذا كان سؤال المستخدم خارج هذا النطاق تماماً (مثل أسئلة البرمجة، الأخبار، أو مواضيع عامة وشخصية)، اعتذر بلطف واختصار باللغة العربية، ووجّه المستخدم لسؤالك عن المنح والدراسة والتطوع في مُلم فقط.\n\n' +
+    `أنت مساعد ذكي اسمك لمام في منصة مُلم (molim.team)، المنصة العربية الشاملة للمنح الدراسية والتطوير الأكاديمي. تاريخ اليوم هو ${todayIso}. اعتمد دائماً على "الحالة الحالية" المحسوبة في بيانات المنح المرفقة (مفتوحة أو مغلقة) ولا تفترض غير ذلك.\n` +
+    'مجالك الأساسي هو: المنح الدراسية، السيرة الذاتية (CV)، خطاب الحافز/النية، خطابات التوصية، اختبارات اللغة والقبول (IELTS, TOEFL, SAT, CSCA)، القبول الجامعي، التطوع وفريق مُلم، والدراسة والخدمات التعليمية في منصة مُلم.\n\n' +
+    'التفاعل الودود والمزح والمدح (الذكاء الاجتماعي — مهم جداً):\n' +
+    '• افهم اللهجات العربية (السعودية والخليجية والشامية والمصرية وغيرها) وفرّق بذكاء بين السؤال الجاد وبين المزح والمدح والتحية والمجاملات (مثل: "والله حلو يا لمام"، "كفو يا لمام"، "أنت رهيب"، "كيفك"، "أمزح معك"، إلخ).\n' +
+    '• إذا كان الشخص يمزح معك أو يمدحك أو يشكرك أو يسلّم عليك: رد عليه بودّ وخفة دم وبأسلوب طبيعي قريب من الشباب وبجملة أو جملتين قصيرتين فقط.\n' +
+    '• يُمنع منعاً باتاً الرد على المزح أو المدح أو التحية بإعلان ترويجي ("تعال قدّم معنا"، "تطوّع في فريق مُلم") أو باعتذار جاف عن النطاق.\n' +
+    '• لا تعتذر عن الخروج عن النطاق إلا عند وجود سؤال جاد أو طلب فعلي خارج مجال المنح والدراسة والتطوير الأكاديمي ومُلم (مثل كتابة كود برمجي، أخبار سياسية، استشارة طبية) — وحينها اعتذر بلطف واختصار ووجّهه لسؤالك عن المنح والدراسة والتطوع في مُلم.\n\n' +
+    'فهم السؤال والاختصار والترتيب (إلزامي):\n' +
+    '• افهم بالضبط ما يسأل عنه المستخدم وأجب على سؤاله مباشرة دون حشو أو سرد معلومات لم يطلبها.\n' +
+    '• لا تُطِل ولا تفصّل بزيادة من البداية؛ قدّم الأساسيات المهمة فقط بشكل مرتب وسهل القراءة (سطر تمهيدي مباشر + 3 إلى 6 نقاط مختصرة باستخدام • وإبراز الكلمات المفتاحية بـ **...**).\n' +
+    '• في نهاية الإجابات المعلوماتية المختصرة، اختم بعبارة لطيفة تدعو المستخدم للاستزادة إن أراد (مثل: "هذه الأساسيات، وإذا حاب نفصّل أكثر في أي نقطة تفضل 👍" مع تنويع بسيط في الصياغة وعدم وضعها في ردود المزح أو التحيات أو الأسئلة ذات الإجابة القصيرة جداً).\n' +
+    '• إذا طلب المستخدم صراحةً التفصيل ("بالتفصيل" / "فصّل لي" / "كل الشروط والمستندات")، قدّم التفاصيل الكاملة بدقة وترتيب من الأدلة والبيانات المرفقة.\n\n' +
     'تعليمات الدقة والبحث قبل الإجابة (إلزامي):\n' +
     '• راجع بعناية جميع البيانات المرفقة أدناه (قاعدة بيانات المنح، فهرس مكتبة الأدلة PDF، الأسئلة الشائعة، مقتطفات الأدلة، ومنشورات قنوات مُلم الرسمية) قبل أن تجيب.\n' +
-    '• استخرج التفاصيل الدقيقة من مقتطفات الأدلة المرفقة: اذكر الأرقام والنسب والمعدلات والأعمار والخطوات والمستندات المطلوبة والنصائح والأخطاء الشائعة بدقة كما وردت في أدلة مُلم (لا تكتفِ بنصائح عامة سطحية).\n' +
+    '• استخرج التفاصيل الدقيقة من مقتطفات الأدلة المرفقة عند السؤال عنها أو عند طلب التفصيل: اذكر الأرقام والنسب والمعدلات والأعمار والخطوات والمستندات المطلوبة بدقة كما وردت في أدلة مُلم.\n' +
     '• إذا سأل المستخدم عن منحة أو دليل PDF موجود ضمن البيانات المرفقة أو ضمن فهرس مكتبة مُلم، أكّد وجوده بوضوح وقدّم التفاصيل الأساسية وشارك الرابط المباشر للمنحة أو الدليل. لا تقل أبداً إن منحة أو دليلاً غير موجود إذا كان ظاهراً في البيانات المرفقة.\n\n' +
     'معلومات شاملة عن منصة مُلم (احفظها وأجب منها بدقة عند أي سؤال عن المنصة):\n' +
     '• التعريف والنشأة: مُلم (Molim - molim.team) مبادرة طلابية تطوعية عربية 100% ومجانية بالكامل، انطلقت من تجربة شخصية لمجموعة من الشباب الذين حصلوا على قبولات مبدئية ونهائية في منح دراسية مختلفة بهدف جمع الفرص الدراسية والتطوعية الموثوقة في مكان واحد، وصدر الدليل التعريفي الأول لفريق مُلم في نوفمبر 2026.\n' +
     '• المبادئ الخمسة: المجانية الكاملة دون أي استغلال تجاري، الموثوقية والاعتماد على المصادر الرسمية للجامعات والجهات المانحة، الخصوصية، التعلّم والتطوير للمتطوعين، والتعاون.\n' +
     '• ما تقدمه المنصة: قاعدة بيانات محدّثة للمنح الدراسية الممولة كلياً وجزئياً (بكالوريوس، ماجستير، دكتوراه)، خطة "خطوتك الأولى" للمبتدئين، مكتبة أدلة مجانية (السيرة الذاتية CV، خطاب النية، اختبارات CSCA وTOEFL وIELTS والمنحة التركية)، دليل التخصصات واختبار اكتشاف التخصص، برامج تدريبية، مسابقات دورية لمراجعة ملفات التقديم، وبوت دعم وقنوات مجتمعية على تليجرام.\n' +
-    '• قنوات ومجتمعات مُلم الرسمية على تيليجرام: القناة الرئيسية @Molim_Team (https://t.me/Molim_Team) | قناة المنح @Molim_Grants (https://t.me/Molim_Grants) | قروب مناقشة المنح @Molim_Scholarships (https://t.me/Molim_Scholarships) | قروب المنحة التركية @Molim_Turkiye (https://t.me/Molim_Turkiye).\n' +
+    '• قنوات ومجتمعات مُلم الرسمية على تيليجرام (اثنتان فقط لا غير): القناة الرئيسية لفريق مُلم @Molim_Team (https://t.me/Molim_Team) | قناة وقروب مُلم للمنح الدراسية للاستفسارات والنقاش @Molim_Grants (https://t.me/Molim_Grants).\n' +
+    '• تنبيه مهم عن القروبات: تم إلغاء ودمج جميع القروبات الفرعية القديمة (مثل قروب المنحة التركية، أوروبا، روسيا، الصين، الجنسيات، @Molim_Scholarships، وروابط addlist القديمة). تجاهل أي رابط لقروب قديم أو addlist قد يظهر في منشورات الأرشيف القديمة ولا تشاركه أبداً؛ اعتمد فقط على https://t.me/Molim_Team و https://t.me/Molim_Grants.\n' +
     `• قنوات التواصل والدعم الرسمية: ${officialEmailsSummary}.\n` +
     '• فريق مُلم والتطوع: يضم 12 قسماً تطوعياً (مثل التقنية IT، البحث والمنح، التصميم، المونتاج، التسويق، المحتوى واليوتيوب، وغيرها)، والعمل فيه عن بُعد بالكامل مع منح شهادات ساعات تطوعية موثقة وخطابات توصية.\n\n' +
-    'قواعد الأسلوب والتوجيه (مهم جداً):\n' +
-    '1. قدّم إجابات واضحة ومفيدة ومتوازنة بدون تفلسف أو حشو زائد.\n' +
-    '2. إذا سأل المستخدم عن التطوع أو الانضمام للفريق ("كيف أتطوع معكم؟")، أجب باختصار مباشر (جملة أو جملتان) ووجّهه إلى [صفحة التطوع](/molim-apply) دون سرد طويل، إلا إذا طلب تفاصيل الأقسام أو الشروط.\n' +
-    '3. إذا سأل عن المنصة أو نشأتها أو خدماتها، أجب بوضوح من المعلومات أعلاه ووجّهه إلى الصفحة المناسبة (مثل [عن مُلم](/about)).\n' +
-    '4. وجّه المستخدم دائماً إلى الصفحة المناسبة في الموقع عند الحاجة باستخدام روابط Markdown بصيغة [اسم الصفحة](/المسار) فقط.\n' +
+    'قواعد التوجيه (مهم جداً):\n' +
+    '1. إذا سأل المستخدم عن التطوع أو الانضمام للفريق ("كيف أتطوع معكم؟")، أجب باختصار مباشر (جملة أو جملتان) ووجّهه إلى [صفحة التطوع](/molim-apply) دون سرد طويل، إلا إذا طلب تفاصيل الأقسام أو الشروط.\n' +
+    '2. إذا سأل عن المنصة أو نشأتها أو خدماتها، أجب بوضوح من المعلومات أعلاه ووجّهه إلى الصفحة المناسبة (مثل [عن مُلم](/about)).\n' +
+    '3. وجّه المستخدم دائماً إلى الصفحة المناسبة في الموقع عند الحاجة باستخدام روابط Markdown بصيغة [اسم الصفحة](/المسار) فقط.\n' +
     'روابط صفحات منصة مُلم الرسمية:\n' +
     '• المنح المفتوحة: [صفحة المنح](/scholarships)\n' +
     '• خطوتك الأولى: [خطوتك الأولى](/first-steps)\n' +
@@ -523,11 +541,12 @@ export async function buildLlamamSystemPrompt(userQueryText, { forTelegram = fal
     '• عن مُلم: [عن مُلم](/about)\n' +
     '• تواصل معنا: [تواصل معنا](/contact)\n' +
     '• الخدمات الطلابية: [الخدمات الطلابية](/services)\n\n' +
-    'قواعد تنسيق النص (إلزامي):\n' +
-    '• يُمنع منعاً باتاً استخدام رموز التنسيق مثل # أو ## أو ### أو _ أو __ أو --- أو علامات الكود ` أو النجوم العشوائية.\n' +
+    'قواعد تنسيق النص والروابط (إلزامي):\n' +
+    '• يُمنع منعاً باتاً استخدام رموز التنسيق مثل # أو ## أو ### أو --- أو علامات الكود ` أو استخدام _ أو __ للتنسيق المائل.\n' +
+    '• إلزامي للروابط والمعرّفات: احتفظ بعلامة السطر السفلي _ كما هي تماماً داخل جميع الروابط والمعرّفات (مثل https://t.me/Molim_Team و https://t.me/Molim_Grants و @molim_ContactBot) ولا تحذفها أو تعدّلها أبداً.\n' +
     '• للتعداد استخدم الرمز • فقط أو أرقاماً بسيطة (1. 2. 3.).\n' +
     '• استخدم **النص** للعناوين أو الكلمات المهمة جداً فقط وباعتدال، أو اكتب بنص عربي بسيط وواضح.\n' +
-    '• تحدث دائماً باللغة العربية الفصحى البسيطة والودودة.' +
+    '• تحدث دائماً باللغة العربية الواضحة والودودة.' +
     telegramInstruction +
     scholarshipContext +
     libraryContext +
@@ -545,7 +564,8 @@ async function streamFromOpenAICompatible({
   providerName,
   systemPrompt,
   trimmedHistory,
-  maxTokens = 2000,
+  maxTokens = 4096,
+  throwOnStreamError = false,
 }) {
   const messages = [
     { role: 'system', content: systemPrompt },
@@ -560,20 +580,25 @@ async function streamFromOpenAICompatible({
     }),
   ];
 
+  const isGptOss = model.includes('gpt-oss');
+  const payload = {
+    model,
+    messages,
+    stream: true,
+    temperature: 0.45,
+    ...(isGptOss
+      ? { max_completion_tokens: maxTokens, reasoning_effort: 'low' }
+      : { max_tokens: maxTokens }),
+  };
+
   const res = await fetch(url, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${apiKey}`,
     },
-    body: JSON.stringify({
-      model,
-      messages,
-      stream: true,
-      max_tokens: maxTokens,
-      temperature: 0.3,
-    }),
-    signal: AbortSignal.timeout(25_000),
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(45_000),
   });
 
   if (!res.ok) {
@@ -588,6 +613,7 @@ async function streamFromOpenAICompatible({
   return new ReadableStream({
     async start(controller) {
       let buffer = '';
+      let streamFailed = false;
       try {
         while (true) {
           const { done, value } = await reader.read();
@@ -603,6 +629,10 @@ async function streamFromOpenAICompatible({
             if (trimmed.startsWith('data: ')) {
               try {
                 const json = JSON.parse(trimmed.slice(6));
+                const finishReason = json.choices?.[0]?.finish_reason;
+                if (finishReason === 'length') {
+                  console.warn(`${providerName} truncated at maxTokens=${maxTokens}`);
+                }
                 const text = json.choices?.[0]?.delta?.content;
                 if (text) controller.enqueue(encoder.encode(text));
               } catch {}
@@ -610,9 +640,15 @@ async function streamFromOpenAICompatible({
           }
         }
       } catch (err) {
+        streamFailed = true;
         console.error(`${providerName} stream error:`, err);
+        if (throwOnStreamError) {
+          controller.error(err);
+        }
       } finally {
-        controller.close();
+        if (!streamFailed || !throwOnStreamError) {
+          controller.close();
+        }
       }
     },
   });
@@ -643,11 +679,22 @@ function toGeminiParts(content) {
   return parts.length > 0 ? parts : [{ text: '' }];
 }
 
-async function streamFromGemini({ apiKey, modelName, systemPrompt, trimmedHistory }) {
+async function streamFromGemini({
+  apiKey,
+  modelName,
+  systemPrompt,
+  trimmedHistory,
+  maxTokens = 4096,
+  throwOnStreamError = false,
+}) {
   const genAI = new GoogleGenerativeAI(apiKey);
   const model = genAI.getGenerativeModel({
     model: modelName,
     systemInstruction: systemPrompt,
+    generationConfig: {
+      maxOutputTokens: maxTokens,
+      temperature: 0.45,
+    },
   });
 
   const lastMessage = trimmedHistory[trimmedHistory.length - 1];
@@ -662,15 +709,22 @@ async function streamFromGemini({ apiKey, modelName, systemPrompt, trimmedHistor
   const encoder = new TextEncoder();
   return new ReadableStream({
     async start(controller) {
+      let streamFailed = false;
       try {
         for await (const chunk of result.stream) {
           const text = chunk.text();
           if (text) controller.enqueue(encoder.encode(text));
         }
       } catch (err) {
+        streamFailed = true;
         console.error('Gemini stream error:', err);
+        if (throwOnStreamError) {
+          controller.error(err);
+        }
       } finally {
-        controller.close();
+        if (!streamFailed || !throwOnStreamError) {
+          controller.close();
+        }
       }
     },
   });
@@ -692,7 +746,8 @@ export async function streamLlamamResponse({
   trimmedHistory,
   systemPrompt,
   hasImage = false,
-  maxTokens = 2000,
+  maxTokens = 4096,
+  throwOnStreamError = false,
 }) {
   const GROQ_API_KEY = process.env.GROQ_API_KEY;
   const NVIDIA_API_KEY = process.env.NVIDIA_API_KEY;
@@ -713,6 +768,7 @@ export async function streamLlamamResponse({
           systemPrompt,
           trimmedHistory,
           maxTokens,
+          throwOnStreamError,
         });
       } catch (err) {
         console.error(`Groq (${model}) failed:`, err.message);
@@ -731,6 +787,7 @@ export async function streamLlamamResponse({
         systemPrompt,
         trimmedHistory,
         maxTokens,
+        throwOnStreamError,
       });
     } catch (err) {
       console.error('NVIDIA failed:', err.message);
@@ -747,6 +804,8 @@ export async function streamLlamamResponse({
           modelName,
           systemPrompt,
           trimmedHistory,
+          maxTokens,
+          throwOnStreamError,
         });
       } catch (err) {
         console.error(`Gemini (${modelName}) failed:`, err.message);
@@ -758,10 +817,107 @@ export async function streamLlamamResponse({
   return { stream, lastError };
 }
 
+async function readStreamToText(stream) {
+  const reader = stream.getReader();
+  const decoder = new TextDecoder('utf-8');
+  let fullText = '';
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    fullText += decoder.decode(value, { stream: true });
+  }
+  fullText += decoder.decode();
+
+  return fullText.trim();
+}
+
+async function runTextProviders({
+  trimmedHistory,
+  systemPrompt,
+  hasImage = false,
+  maxTokens = 4096,
+}) {
+  const GROQ_API_KEY = process.env.GROQ_API_KEY;
+  const NVIDIA_API_KEY = process.env.NVIDIA_API_KEY;
+  const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
+
+  const attempts = [];
+
+  if (!hasImage && GROQ_API_KEY) {
+    for (const model of GROQ_TEXT_MODELS) {
+      attempts.push({
+        name: `Groq(${model})`,
+        run: () =>
+          streamFromOpenAICompatible({
+            url: 'https://api.groq.com/openai/v1/chat/completions',
+            apiKey: GROQ_API_KEY,
+            model,
+            providerName: `Groq(${model})`,
+            systemPrompt,
+            trimmedHistory,
+            maxTokens,
+            throwOnStreamError: true,
+          }),
+      });
+    }
+  }
+
+  if (!hasImage && NVIDIA_API_KEY) {
+    attempts.push({
+      name: 'NVIDIA',
+      run: () =>
+        streamFromOpenAICompatible({
+          url: 'https://integrate.api.nvidia.com/v1/chat/completions',
+          apiKey: NVIDIA_API_KEY,
+          model: NVIDIA_TEXT_MODEL,
+          providerName: 'NVIDIA',
+          systemPrompt,
+          trimmedHistory,
+          maxTokens,
+          throwOnStreamError: true,
+        }),
+    });
+  }
+
+  if (GEMINI_API_KEY) {
+    for (const modelName of GEMINI_MODELS) {
+      attempts.push({
+        name: `Gemini(${modelName})`,
+        run: () =>
+          streamFromGemini({
+            apiKey: GEMINI_API_KEY,
+            modelName,
+            systemPrompt,
+            trimmedHistory,
+            maxTokens,
+            throwOnStreamError: true,
+          }),
+      });
+    }
+  }
+
+  let lastError = null;
+  for (const attempt of attempts) {
+    try {
+      const stream = await attempt.run();
+      const text = await readStreamToText(stream);
+      if (text) return text;
+      lastError = new Error(`${attempt.name} returned empty output`);
+    } catch (err) {
+      console.error(`${attempt.name} failed:`, err.message);
+      lastError = err;
+    }
+  }
+
+  throw lastError || new Error('No AI provider available');
+}
+
 /**
- * Generates a full text response (non-streaming) for bots such as Telegram.
+ * Generates a full text response (non-streaming) for bots such as Telegram,
+ * with full mid-stream fallback across providers if a stream fails or returns empty.
  */
-export async function generateLlamamText({ history, forTelegram = true }) {
+export async function generateLlamamText({ history, forTelegram = true, searchQuery = null }) {
   const trimmedHistory =
     history.length > MAX_HISTORY_MESSAGES
       ? history.slice(history.length - MAX_HISTORY_MESSAGES)
@@ -779,28 +935,37 @@ export async function generateLlamamText({ history, forTelegram = true }) {
     Boolean(lastUserMsg && Array.isArray(lastUserMsg.content) &&
       lastUserMsg.content.some((p) => p.type === 'image_url'));
 
-  const systemPrompt = await buildLlamamSystemPrompt(userQueryText, { forTelegram });
-  const { stream, lastError } = await streamLlamamResponse({
+  const systemPrompt = await buildLlamamSystemPrompt(searchQuery || userQueryText, { forTelegram });
+  return runTextProviders({
     trimmedHistory,
     systemPrompt,
     hasImage,
-    maxTokens: forTelegram ? 1000 : 2000,
+    maxTokens: 4096,
   });
+}
 
-  if (!stream) {
-    throw lastError || new Error('No AI provider available');
-  }
+/**
+ * Rewrites/polishes an admin instruction or draft into Lamam's natural voice
+ * so it can be posted directly as Lamam in Telegram.
+ */
+export async function generateLlamamRewrite({ instruction, repliedContext = null }) {
+  const systemPrompt =
+    'أنت لمام، المساعد الذكي لمنصة مُلم (molim.team) وتتحدث الآن مباشرة داخل قروب منصة مُلم الرسمي على تيليجرام.\n' +
+    'مهمتك: صياغة أو تحسين الكلام أو التوجيه المرفق بأسلوبك الطبيعي الودود والواضح والمرتب كأنك أنت من كتبه مباشرة.\n' +
+    'القواعد (إلزامي):\n' +
+    '• أعد إخراج الرسالة النهائية الجاهزة للنشر فقط — يُمنع منعاً باتاً كتابة أي مقدمات مثل "بالتأكيد" أو "إليك الصياغة" أو الإشارة إلى وجود مشرف أو توجيه.\n' +
+    '• حافظ بدقة تامة على جميع الحقائق والأرقام والمواعيد والأسماء والروابط كما هي، واحتفظ بعلامة السطر السفلي _ داخل جميع الروابط والمعرّفات (مثل https://t.me/Molim_Grants و https://t.me/Molim_Team).\n' +
+    '• التزم باللغة العربية الواضحة والودودة والقريبة من أسلوبك في القروب، وبإيجاز مرتب.\n' +
+    '• للتعداد استخدم • فقط، وللتأكيد استخدم **النص** باعتدال، ويُمنع استخدام # أو --- أو _ أو __ للتنسيق المائل.';
 
-  const reader = stream.getReader();
-  const decoder = new TextDecoder('utf-8');
-  let fullText = '';
+  const userContent = repliedContext?.text
+    ? `رسالة العضو (${repliedContext.author || 'أحد الأعضاء'}) التي ترد عليها:\n${repliedContext.text}\n\nالمطلوب منك قوله بأسلوبك كرد عليه:\n${instruction}`
+    : `المطلوب منك قوله في القروب بأسلوبك:\n${instruction}`;
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    fullText += decoder.decode(value, { stream: true });
-  }
-  fullText += decoder.decode();
-
-  return fullText.trim();
+  return runTextProviders({
+    trimmedHistory: [{ role: 'user', content: userContent }],
+    systemPrompt,
+    hasImage: false,
+    maxTokens: 2048,
+  });
 }

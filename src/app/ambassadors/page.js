@@ -215,7 +215,7 @@ const WEEKLY_HOURS = [
 
 const MAX_SKILLS = 5;
 const REQUEST_TIMEOUT_MS = 20000;
-const CHANNEL_URL = 'https://t.me/molimteam';
+const CHANNEL_URL = 'https://t.me/Molim_Team';
 
 function normalizeTelegram(raw) {
   const clean = String(raw || '')

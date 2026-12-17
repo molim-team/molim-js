@@ -6,23 +6,20 @@ import {
   Video,
   MessageCircle,
   BellRing,
-  GraduationCap,
   Award,
-  Globe2,
   Users,
   Sparkles,
   ArrowLeft,
   HelpCircle,
-  BookOpen,
   HeartHandshake,
   Headset,
   ArrowUpRight,
 } from 'lucide-react';
 
 export const metadata = {
-  title: 'مجتمع مُلم ودليل المجموعات | مُلم',
+  title: 'مجتمع مُلم وقنوات التليجرام الرسمية | مُلم',
   description:
-    'دليل مجموعات وقنوات مُلم للمنح الدراسية: المنح العامة، منح الدول، مجموعات الطلاب حسب الجنسية، أكاديمية مُلم، وقصص المقبولين.',
+    'القنوات الرسمية لمجتمع مُلم على تيليجرام: قناة فريق مُلم الرئيسية (@Molim_Team) وقناة وقروب مُلم للمنح الدراسية (@Molim_Grants).',
 };
 
 const BENEFITS = [
@@ -49,105 +46,22 @@ const BENEFITS = [
   },
 ];
 
-const GENERAL_GRANTS_GROUPS = [
+const OFFICIAL_TELEGRAM_CHANNELS = [
   {
-    title: 'قناة مُلم للمنح الدراسية',
-    subtitle: 'المنح بشكل عام 🗺',
-    desc: 'أحدث إعلانات المنح الدراسية الممولة وروابط التقديم الرسمية فور فتحها.',
+    title: 'مُلم للمنح الدراسية',
+    handle: '@Molim_Grants',
+    desc: 'جميع إعلانات المنح الدراسية الممولة والنقاشات والاستفسارات في مكان واحد مع مساعد مُلم الذكي (لمام).',
     href: 'https://t.me/Molim_Grants',
-    badge: 'قناة رسمية',
-  },
-  {
-    title: 'قروب مُلم للمنح الدراسية',
-    subtitle: 'المنح بشكل عام 🗺',
-    desc: 'مجموعة النقاش الرئيسية للأسئلة والاستفسارات وتبادل الخبرات حول المنح.',
-    href: 'https://t.me/Molim_Scholarships',
-    badge: 'قروب نقاش',
-  },
-];
-
-const COUNTRY_GROUPS = [
-  {
-    flag: '🇹🇷',
-    category: 'منحة الحكومة التركية',
-    title: 'قروب مُلم للمنح التركية',
-    href: 'https://t.me/Molim_Turkiye',
-  },
-  {
-    flag: '🇪🇺',
-    category: 'منح أوروبا',
-    title: 'قروب مُلم للمنح الأوروبية',
-    href: 'https://t.me/Molim_Europe',
-  },
-  {
-    flag: '🇷🇺',
-    category: 'المنح الروسية',
-    title: 'قروب المنح الروسية وأوبن دورز',
-    href: 'https://t.me/molim_Russia',
-  },
-  {
-    flag: '🇨🇳',
-    category: 'المنح الصينية',
-    title: 'قروب مُلم للمنح الصينية',
-    href: 'https://t.me/Molim_China',
-  },
-];
-
-const NATIONALITY_GROUPS = [
-  {
-    flag: '🇾🇪',
-    category: 'المنح الخاصة بالطلاب اليمنيين',
-    title: 'قروب مُلم للطلاب اليمنيين',
-    href: 'https://t.me/Molim_Ye',
-  },
-  {
-    flag: '🇪🇬',
-    category: 'المنح الخاصة بالطلاب المصريين',
-    title: 'قروب مُلم للطلاب المصريين',
-    href: 'https://t.me/Molim_Eg',
-  },
-  {
-    flag: '🇸🇾',
-    category: 'المنح الخاصة بالطلاب السوريين',
-    title: 'قروب مُلم للطلاب السوريين',
-    href: 'https://t.me/Molim_Sy',
-  },
-  {
-    flag: '🇮🇶',
-    category: 'المنح الخاصة بالطلاب العراقيين',
-    title: 'قروب مُلم للطلاب العراقيين',
-    href: 'https://t.me/Molim_Iq',
-  },
-];
-
-const SPECIAL_COMMUNITY_CHANNELS = [
-  {
-    title: 'قناة الأكاديمية',
-    category: 'أكاديمية مُلم ✨',
-    desc: 'دورات وورش عمل وبرامج تدريبية لتأهيلك للتقديم على المنح العالمية.',
-    href: 'https://t.me/Molim_Academy',
-    icon: GraduationCap,
-  },
-  {
-    title: 'مناقشة الأكاديمية',
-    category: 'أكاديمية مُلم ✨',
-    desc: 'مساحة النقاش والمتابعة الخاصة ببرامج ودورات أكاديمية مُلم.',
-    href: 'https://t.me/+mQuf3YhAQEEyYzk0',
+    badge: 'القناة وقروب الاستفسارات',
     icon: MessageCircle,
   },
   {
-    title: 'قناة قصص المقبولين بالمنح حول العالم 🗺',
-    category: 'مُلم | مو مستحيلة 🎓',
-    desc: 'قصص وتجارب حقيقية لطلاب قُبلوا في منح دولية متنوعة لتلهمك في رحلتك.',
-    href: 'https://t.me/Molim_kg',
-    icon: Award,
-  },
-  {
-    title: 'قروب مُلم للغة الإنجليزية',
-    category: 'مُلم بالإنجليزية Molim English',
-    desc: 'تطوير اللغة الإنجليزية والتحضير لاختبارات القبول والمنح الدولية.',
-    href: 'https://t.me/Molim_En',
-    icon: BookOpen,
+    title: 'قناة فريق مُلم الرئيسية',
+    handle: '@Molim_Team',
+    desc: 'القناة الأساسية لفريق ومبادرة مُلم للأخبار الرسمية، التحديثات العامة، والفعاليات.',
+    href: 'https://t.me/Molim_Team',
+    badge: 'القناة الرئيسية',
+    icon: Send,
   },
 ];
 
@@ -159,29 +73,29 @@ export default function CommunityPage() {
         <div className="max-w-4xl mx-auto flex flex-col items-center gap-4">
           <span className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/15 backdrop-blur-sm text-white text-xs md:text-sm font-bold border border-white/20">
             <Users size={16} />
-            <span>دليل مجموعات وقنوات مُلم للمنح الدراسية 📚✨</span>
+            <span>مجتمع مُلم الرسمي على تليجرام 📚✨</span>
           </span>
           <h1 className="text-3xl md:text-5xl font-black text-white leading-tight">
             مجتمع مُلم والتليجرام
           </h1>
           <p className="text-sm md:text-lg text-white/90 max-w-2xl leading-relaxed">
-            رحلة المنح أسهل عندما لا تخوضها وحدك. اختر القناة أو المجموعة المناسبة لوجهتك الدراسية
-            وتابع شروحاتنا وقصص المقبولين حول العالم.
+            رحلة المنح أسهل عندما لا تخوضها وحدك. جمعنا كل النقاشات والفرص في قناتين رسميتين فقط
+            لتسهيل المتابعة ومنع التشتت.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
             <Button href="https://t.me/Molim_Grants" external variant="primary" size="lg">
-              <Send size={18} />
-              <span>قناة المنح الدراسية</span>
+              <MessageCircle size={18} />
+              <span>مُلم للمنح الدراسية</span>
             </Button>
             <Button
-              href="https://t.me/Molim_Scholarships"
+              href="https://t.me/Molim_Team"
               external
               variant="outline"
               size="lg"
               className="!text-white !border-white/30 hover:!bg-white/10"
             >
-              <MessageCircle size={18} />
-              <span>قروب المنح الدراسية</span>
+              <Send size={18} />
+              <span>قناة فريق مُلم الرئيسية</span>
             </Button>
             <Button
               href="https://youtube.com/@molim_team"
@@ -221,154 +135,24 @@ export default function CommunityPage() {
           </Button>
         </section>
 
-        {/* المنح بشكل عام */}
-        <section aria-label="المنح بشكل عام" className="space-y-5">
+        {/* القنوات والمجتمع الرسمي على تليجرام (قناتان فقط) */}
+        <section aria-label="قنوات مُلم الرسمية على تليجرام" className="space-y-5">
           <div className="flex items-center gap-3">
             <span className="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-[#ff4500]/10 text-[#ff4500]">
               <Send size={18} />
             </span>
             <div>
               <h2 className="text-xl md:text-2xl font-black text-slate-900 dark:text-white m-0">
-                المنح بشكل عام 🗺
+                مجتمع وقنوات مُلم الرسمية على تليجرام
               </h2>
               <p className="text-xs md:text-sm text-slate-600 dark:text-slate-300 m-0">
-                القناة والقروب الرئيسيان لمتابعة جميع المنح والنقاشات اليومية
+                كل ما تحتاجه في مكان واحد: قناة مُلم الرئيسية وقناة/قروب مُلم للمنح الدراسية فقط
               </p>
             </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {GENERAL_GRANTS_GROUPS.map((item) => (
-              <a
-                key={item.href}
-                href={item.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="group p-6 rounded-2xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 shadow-sm hover:border-[#ff4500] hover:-translate-y-0.5 transition-all duration-200 flex items-start justify-between gap-4 no-underline"
-              >
-                <div className="space-y-2">
-                  <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#ff4500]/10 text-[#ff4500]">
-                    {item.badge}
-                  </span>
-                  <h3 className="text-lg font-black text-slate-900 dark:text-white group-hover:text-[#ff4500] transition-colors m-0">
-                    {item.title}
-                  </h3>
-                  <p className="text-xs md:text-sm text-slate-600 dark:text-slate-300 leading-relaxed m-0">
-                    {item.desc}
-                  </p>
-                </div>
-                <ArrowUpRight size={18} className="shrink-0 text-slate-400 group-hover:text-[#ff4500] mt-1" />
-              </a>
-            ))}
-          </div>
-        </section>
-
-        {/* مجموعات المنح حسب الدولة والمنطقة */}
-        <section aria-label="مجموعات المنح حسب الدولة" className="space-y-5">
-          <div className="flex items-center gap-3">
-            <span className="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-[#ff4500]/10 text-[#ff4500]">
-              <Globe2 size={18} />
-            </span>
-            <div>
-              <h2 className="text-xl md:text-2xl font-black text-slate-900 dark:text-white m-0">
-                مجموعات المنح حسب الدولة والمنطقة
-              </h2>
-              <p className="text-xs md:text-sm text-slate-600 dark:text-slate-300 m-0">
-                مناقشات متخصصة لمتطلبات كل دولة وبرامجها الدراسية
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {COUNTRY_GROUPS.map((group) => (
-              <a
-                key={group.href}
-                href={group.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="group p-5 rounded-2xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 shadow-sm hover:border-[#ff4500] hover:-translate-y-0.5 transition-all duration-200 flex flex-col justify-between gap-3 no-underline"
-              >
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-2xl" aria-hidden="true">
-                      {group.flag}
-                    </span>
-                    <ArrowUpRight size={16} className="text-slate-400 group-hover:text-[#ff4500]" />
-                  </div>
-                  <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 m-0">
-                    {group.category}
-                  </p>
-                  <h3 className="text-base font-bold text-slate-900 dark:text-white group-hover:text-[#ff4500] transition-colors m-0">
-                    {group.title}
-                  </h3>
-                </div>
-              </a>
-            ))}
-          </div>
-        </section>
-
-        {/* مجموعات المنح حسب الجنسية */}
-        <section aria-label="مجموعات الطلاب حسب الجنسية" className="space-y-5">
-          <div className="flex items-center gap-3">
-            <span className="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-[#ff4500]/10 text-[#ff4500]">
-              <Users size={18} />
-            </span>
-            <div>
-              <h2 className="text-xl md:text-2xl font-black text-slate-900 dark:text-white m-0">
-                مجموعات المنح حسب الجنسية
-              </h2>
-              <p className="text-xs md:text-sm text-slate-600 dark:text-slate-300 m-0">
-                قروبات مخصصة لمتابعة الفرص والمنح المتاحة لطلاب كل دولة
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {NATIONALITY_GROUPS.map((group) => (
-              <a
-                key={group.href}
-                href={group.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="group p-5 rounded-2xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 shadow-sm hover:border-[#ff4500] hover:-translate-y-0.5 transition-all duration-200 flex flex-col justify-between gap-3 no-underline"
-              >
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-2xl" aria-hidden="true">
-                      {group.flag}
-                    </span>
-                    <ArrowUpRight size={16} className="text-slate-400 group-hover:text-[#ff4500]" />
-                  </div>
-                  <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 m-0">
-                    {group.category}
-                  </p>
-                  <h3 className="text-base font-bold text-slate-900 dark:text-white group-hover:text-[#ff4500] transition-colors m-0">
-                    {group.title}
-                  </h3>
-                </div>
-              </a>
-            ))}
-          </div>
-        </section>
-
-        {/* أكاديمية مُلم وقصص المقبولين والمجتمعات المساندة */}
-        <section aria-label="أكاديمية مُلم وبرامج المجتمع" className="space-y-5">
-          <div className="flex items-center gap-3">
-            <span className="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-[#ff4500]/10 text-[#ff4500]">
-              <GraduationCap size={18} />
-            </span>
-            <div>
-              <h2 className="text-xl md:text-2xl font-black text-slate-900 dark:text-white m-0">
-                أكاديمية مُلم وقنوات التطوير والتجارب
-              </h2>
-              <p className="text-xs md:text-sm text-slate-600 dark:text-slate-300 m-0">
-                أكاديمية التدريب، قصص المقبولين، واللغة الإنجليزية
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {SPECIAL_COMMUNITY_CHANNELS.map((item) => {
+            {OFFICIAL_TELEGRAM_CHANNELS.map((item) => {
               const Icon = item.icon;
               return (
                 <a
@@ -376,23 +160,28 @@ export default function CommunityPage() {
                   href={item.href}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="group p-6 rounded-2xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 shadow-sm hover:border-[#ff4500] hover:-translate-y-0.5 transition-all duration-200 flex flex-col justify-between gap-4 no-underline"
+                  className="group p-6 rounded-2xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 shadow-sm hover:border-[#ff4500] hover:-translate-y-0.5 transition-all duration-200 flex items-start justify-between gap-4 no-underline"
                 >
                   <div className="space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <span className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-[#ff4500]/10 text-[#ff4500]">
-                        <Icon size={20} />
+                    <div className="flex items-center gap-2">
+                      <span className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-[#ff4500]/10 text-[#ff4500]">
+                        <Icon size={16} />
                       </span>
-                      <ArrowUpRight size={16} className="text-slate-400 group-hover:text-[#ff4500]" />
+                      <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#ff4500]/10 text-[#ff4500]">
+                        {item.badge}
+                      </span>
                     </div>
-                    <p className="text-[11px] font-bold text-[#ff4500] m-0">{item.category}</p>
-                    <h3 className="text-base font-bold text-slate-900 dark:text-white group-hover:text-[#ff4500] transition-colors m-0">
+                    <h3 className="text-lg font-black text-slate-900 dark:text-white group-hover:text-[#ff4500] transition-colors m-0">
                       {item.title}
                     </h3>
-                    <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed m-0">
+                    <p className="text-xs md:text-sm text-slate-600 dark:text-slate-300 leading-relaxed m-0">
                       {item.desc}
                     </p>
+                    <span className="inline-block text-xs font-bold text-[#0088cc]" dir="ltr">
+                      {item.handle}
+                    </span>
                   </div>
+                  <ArrowUpRight size={18} className="shrink-0 text-slate-400 group-hover:text-[#ff4500] mt-1" />
                 </a>
               );
             })}

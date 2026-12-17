@@ -9,9 +9,11 @@ import {
   ChevronDown,
   Edit3,
   Globe,
+  Link2,
   Plus,
   Save,
   Search,
+  Sparkles,
   Trash2,
   X,
   XCircle,
@@ -19,6 +21,14 @@ import {
 import { checkPermission, masterFetch } from './apiClient';
 import { COUNTRIES } from '../../molim-apply/countries';
 import { formatDaysLeft, getDaysLeft, getIsOpen } from '@/lib/scholarshipUtils';
+import { ExtraSection, ParsedScholarship, extractIsoFromFlag } from '@/lib/parser';
+import {
+  FieldDiff,
+  ScholarshipFieldKey,
+  applySelectedDiffs,
+  mergeParsedIntoNewScholarship,
+} from '@/lib/scholarshipDiff';
+import SmartScholarshipParserPanel from './SmartScholarshipParserPanel';
 
 export interface ScholarshipItem {
   id: string;
@@ -41,6 +51,7 @@ export interface ScholarshipItem {
   notes?: string;
   groupLink?: string;
   discussionLink?: string;
+  extraSections?: ExtraSection[];
 }
 
 interface ScholarshipsTabProps {
@@ -93,6 +104,29 @@ const LANGUAGE_OPTIONS = [
   'الكورية',
   'الإيطالية',
 ];
+
+function resolveCountryToOption(
+  country: string,
+  flag: string
+): { country: string; flag: string } {
+  const iso = extractIsoFromFlag(flag);
+  if (iso) {
+    const byCode = COUNTRY_OPTIONS.find((c) => c.code === iso);
+    if (byCode) {
+      return { country: byCode.ar, flag: byCode.flagUrl };
+    }
+  }
+  const clean = country.trim().toLowerCase();
+  if (clean) {
+    const byName = COUNTRY_OPTIONS.find(
+      (c) => c.ar.toLowerCase() === clean || c.en.toLowerCase() === clean
+    );
+    if (byName) {
+      return { country: byName.ar, flag: byName.flagUrl };
+    }
+  }
+  return { country, flag };
+}
 
 function slugifyEnglishName(nameEn: string): string {
   return nameEn
@@ -330,21 +364,35 @@ function DatePickerField({
   label,
   value,
   onChange,
+  badge,
 }: {
   label: string;
   value: string;
   onChange: (next: string) => void;
+  badge?: React.ReactNode;
 }) {
-  const isIsoDate = /^\d{4}-\d{2}-\d{2}$/.test(value.trim());
-  const [textMode, setTextMode] = useState(Boolean(value && !isIsoDate));
+  const trimmed = value.trim();
+  const isIsoDate = /^\d{4}-\d{2}-\d{2}$/.test(trimmed);
+  const [preferTextMode, setPreferTextMode] = useState(false);
+  const textMode = Boolean(trimmed && !isIsoDate) || preferTextMode;
 
   return (
     <div className="space-y-1.5">
-      <div className="flex items-center justify-between">
-        <label className="block text-xs font-semibold">{label}</label>
+      <div className="flex items-center justify-between gap-2">
+        <label className="inline-flex items-center gap-1.5 text-xs font-semibold">
+          <span>{label}</span>
+          {badge}
+        </label>
         <button
           type="button"
-          onClick={() => setTextMode((v) => !v)}
+          onClick={() => {
+            if (textMode) {
+              setPreferTextMode(false);
+              if (trimmed && !isIsoDate) onChange('');
+            } else {
+              setPreferTextMode(true);
+            }
+          }}
           className="text-[11px] font-semibold text-slate-500 hover:text-[#ff4500]"
         >
           {textMode ? 'استخدام التقويم' : 'كتابة نص (مثل: طوال العام)'}
@@ -405,12 +453,14 @@ function StructuredListEditor({
   placeholder,
   addButtonLabel,
   onChange,
+  badge,
 }: {
   title: string;
   items: string[];
   placeholder: string;
   addButtonLabel: string;
   onChange: (next: string[]) => void;
+  badge?: React.ReactNode;
 }) {
   const [draft, setDraft] = useState('');
 
@@ -432,8 +482,11 @@ function StructuredListEditor({
 
   return (
     <div className="p-4 rounded-2xl bg-slate-50/80 dark:bg-white/[0.03] border border-slate-200/80 dark:border-white/10 space-y-3">
-      <div className="flex items-center justify-between">
-        <h4 className="font-bold text-sm text-slate-900 dark:text-white">{title}</h4>
+      <div className="flex items-center justify-between gap-2">
+        <h4 className="inline-flex items-center gap-2 font-bold text-sm text-slate-900 dark:text-white">
+          <span>{title}</span>
+          {badge}
+        </h4>
         <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-white dark:bg-white/10 text-slate-500">
           {items.length} عنصر
         </span>
@@ -524,6 +577,7 @@ const emptyScholarship = (): ScholarshipItem => ({
   notes: '',
   groupLink: '',
   discussionLink: '',
+  extraSections: [],
 });
 
 export default function ScholarshipsTab({
@@ -549,6 +603,83 @@ export default function ScholarshipsTab({
   const [idManuallyEdited, setIdManuallyEdited] = useState(false);
   const [saving, setSaving] = useState(false);
   const [notifyingId, setNotifyingId] = useState<string | null>(null);
+  const [preApplySnapshot, setPreApplySnapshot] = useState<ScholarshipItem | null>(null);
+  const [highlightedFields, setHighlightedFields] = useState<Set<ScholarshipFieldKey>>(new Set());
+
+  const cloneDraft = (item: ScholarshipItem): ScholarshipItem => ({
+    ...item,
+    benefits: [...(item.benefits || [])],
+    requirements: [...(item.requirements || [])],
+    majors: Array.isArray(item.majors) ? [...item.majors] : [],
+    documents: {
+      required: [...(item.documents?.required || [])],
+      optional: [...(item.documents?.optional || [])],
+    },
+    extraSections: Array.isArray(item.extraSections)
+      ? item.extraSections.map((s) => ({
+          ...s,
+          items: s.items ? [...s.items] : undefined,
+        }))
+      : [],
+  });
+
+  const fieldHighlightBadge = (key: ScholarshipFieldKey) => {
+    if (!highlightedFields.has(key)) return null;
+    return (
+      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+        <Sparkles className="w-2.5 h-2.5" />
+        {isNew ? 'تم استخراجه' : 'تم تحديثه'}
+      </span>
+    );
+  };
+
+  const handleApplyParsedForAdd = (
+    parsed: ParsedScholarship,
+    meta: { engine: string; provider?: string; warnings: string[] }
+  ) => {
+    if (!editing) return [];
+    setPreApplySnapshot(cloneDraft(editing));
+    const { next, filledFields } = mergeParsedIntoNewScholarship(editing, parsed, {
+      preserveManualId: idManuallyEdited,
+      resolveCountryOption: resolveCountryToOption,
+    });
+    setEditing({
+      ...next,
+      majors: Array.isArray(next.majors) ? next.majors : [],
+    });
+    setHighlightedFields(new Set(filledFields.map((f) => f.key)));
+    if (meta.warnings.length > 0) {
+      onNotify(`تم استخراج ${filledFields.length} حقل مع بعض الملاحظات — راجع الحقول بالأسفل`, 'success');
+    } else {
+      onNotify(`تم تفريغ ${filledFields.length} حقل تلقائياً في النموذج ✅`, 'success');
+    }
+    return filledFields;
+  };
+
+  const handleApplyEditDiffs = (diffs: FieldDiff[], selectedKeys: Set<ScholarshipFieldKey>) => {
+    if (!editing) return;
+    setPreApplySnapshot(cloneDraft(editing));
+    const updated = applySelectedDiffs(editing, diffs, selectedKeys);
+    if (selectedKeys.has('country') && updated.country) {
+      const resolved = resolveCountryToOption(updated.country, updated.flag || '');
+      updated.country = resolved.country;
+      updated.flag = resolved.flag;
+    }
+    setEditing({
+      ...updated,
+      majors: Array.isArray(updated.majors) ? updated.majors : [],
+    });
+    setHighlightedFields(new Set(selectedKeys));
+    onNotify(`تم تطبيق ${selectedKeys.size} تعديلات على النموذج — راجعها ثم احفظ ✅`, 'success');
+  };
+
+  const handleUndoLastApply = () => {
+    if (!preApplySnapshot) return;
+    setEditing(preApplySnapshot);
+    setPreApplySnapshot(null);
+    setHighlightedFields(new Set());
+    onNotify('تم التراجع عن التغييرات التلقائية واستعادة القيم السابقة', 'success');
+  };
 
   const statusCounts = useMemo(() => {
     let open = 0;
@@ -619,6 +750,19 @@ export default function ScholarshipsTab({
       return;
     }
 
+    const cleanExtraSections = (editing.extraSections || [])
+      .map((sec): ExtraSection | null => {
+        const title = (sec.title || '').trim();
+        if (!title) return null;
+        if (sec.type === 'list') {
+          const itemsList = (sec.items || []).map((it) => it.trim()).filter(Boolean);
+          return itemsList.length > 0 ? { title, type: 'list' as const, items: itemsList } : null;
+        }
+        const content = (sec.content || '').trim();
+        return content ? { title, type: 'text' as const, content } : null;
+      })
+      .filter((s): s is ExtraSection => s !== null);
+
     const normalized: ScholarshipItem = {
       ...editing,
       id: finalId,
@@ -628,7 +772,9 @@ export default function ScholarshipsTab({
       documents: {
         ...(editing.documents || {}),
         required: (editing.documents?.required || []).map((s) => s.trim()).filter(Boolean),
+        optional: (editing.documents?.optional || []).map((s) => s.trim()).filter(Boolean),
       },
+      ...(cleanExtraSections.length > 0 ? { extraSections: cleanExtraSections } : { extraSections: undefined }),
     };
 
     const next = isNew
@@ -644,6 +790,8 @@ export default function ScholarshipsTab({
       setEditing(null);
       setIsNew(false);
       setIdManuallyEdited(false);
+      setPreApplySnapshot(null);
+      setHighlightedFields(new Set());
     }
   };
 
@@ -695,12 +843,27 @@ export default function ScholarshipsTab({
               setEditing(null);
               setIsNew(false);
               setIdManuallyEdited(false);
+              setPreApplySnapshot(null);
+              setHighlightedFields(new Set());
             }}
             className="text-xs px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-white/10 font-semibold"
           >
             إلغاء
           </button>
         </div>
+
+        {/* Smart Hybrid Parser Panel (Top of Add & Edit Form) */}
+        <SmartScholarshipParserPanel
+          key={`${isNew ? 'new' : editing.id || 'edit'}`}
+          token={token}
+          mode={isNew ? 'add' : 'edit'}
+          currentScholarship={editing}
+          onApplyAdd={handleApplyParsedForAdd}
+          onApplyEditDiffs={handleApplyEditDiffs}
+          onUndoLastApply={handleUndoLastApply}
+          canUndo={preApplySnapshot !== null}
+          onNotify={onNotify}
+        />
 
         {/* Section 1: Basic Info */}
         <div className="space-y-4">
@@ -711,7 +874,10 @@ export default function ScholarshipsTab({
 
           <div className="grid sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold mb-1">اسم المنحة (عربي)</label>
+              <label className="inline-flex items-center gap-1.5 text-xs font-semibold mb-1">
+                <span>اسم المنحة (عربي)</span>
+                {fieldHighlightBadge('name')}
+              </label>
               <input
                 type="text"
                 value={editing.name || editing.title || ''}
@@ -723,7 +889,10 @@ export default function ScholarshipsTab({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold mb-1">الاسم بالإنجليزية (يولّد المعرف تلقائياً)</label>
+              <label className="inline-flex items-center gap-1.5 text-xs font-semibold mb-1">
+                <span>الاسم بالإنجليزية (يولّد المعرف تلقائياً)</span>
+                {fieldHighlightBadge('name_en')}
+              </label>
               <input
                 type="text"
                 value={editing.name_en || ''}
@@ -760,34 +929,43 @@ export default function ScholarshipsTab({
               />
             </div>
 
-            <CountryFlagPicker
-              country={editing.country || ''}
-              flag={editing.flag || ''}
-              onChange={(nextCountry, nextFlag) =>
-                setEditing({ ...editing, country: nextCountry, flag: nextFlag })
-              }
-            />
+            <div className="space-y-1">
+              {fieldHighlightBadge('country')}
+              <CountryFlagPicker
+                country={editing.country || ''}
+                flag={editing.flag || ''}
+                onChange={(nextCountry, nextFlag) =>
+                  setEditing({ ...editing, country: nextCountry, flag: nextFlag })
+                }
+              />
+            </div>
           </div>
 
           {/* Degrees & Languages */}
           <div className="grid sm:grid-cols-2 gap-4 pt-1">
-            <MultiChipField
-              label="الدرجات العلمية المتاحة"
-              options={DEGREE_OPTIONS}
-              value={editing.degree || ''}
-              onChange={(next) => setEditing({ ...editing, degree: next })}
-              allowCustomInput
-              placeholder="أو اكتب درجات إضافية..."
-            />
+            <div className="space-y-1">
+              {fieldHighlightBadge('degree')}
+              <MultiChipField
+                label="الدرجات العلمية المتاحة"
+                options={DEGREE_OPTIONS}
+                value={editing.degree || ''}
+                onChange={(next) => setEditing({ ...editing, degree: next })}
+                allowCustomInput
+                placeholder="أو اكتب درجات إضافية..."
+              />
+            </div>
 
-            <MultiChipField
-              label="لغة الدراسة (اختر من الأساسيات أو اكتب التفاصيل)"
-              options={LANGUAGE_OPTIONS}
-              value={editing.language || ''}
-              onChange={(next) => setEditing({ ...editing, language: next })}
-              allowCustomInput
-              placeholder="مثال: الإنجليزية للتخصصات العلمية، العربية للأدبية"
-            />
+            <div className="space-y-1">
+              {fieldHighlightBadge('language')}
+              <MultiChipField
+                label="لغة الدراسة (اختر من الأساسيات أو اكتب التفاصيل)"
+                options={LANGUAGE_OPTIONS}
+                value={editing.language || ''}
+                onChange={(next) => setEditing({ ...editing, language: next })}
+                allowCustomInput
+                placeholder="مثال: الإنجليزية للتخصصات العلمية، العربية للأدبية"
+              />
+            </div>
           </div>
 
           {/* Dates, Official Link & Open Toggle */}
@@ -796,14 +974,19 @@ export default function ScholarshipsTab({
               label="تاريخ فتح التقديم"
               value={editing.open_date || ''}
               onChange={(next) => setEditing({ ...editing, open_date: next })}
+              badge={fieldHighlightBadge('open_date')}
             />
             <DatePickerField
               label="آخر موعد للتقديم"
               value={editing.deadline || ''}
               onChange={(next) => setEditing({ ...editing, deadline: next })}
+              badge={fieldHighlightBadge('deadline')}
             />
             <div>
-              <label className="block text-xs font-semibold mb-1">رابط التقديم الرسمي</label>
+              <label className="inline-flex items-center gap-1.5 text-xs font-semibold mb-1">
+                <span>رابط التقديم الرسمي</span>
+                {fieldHighlightBadge('link')}
+              </label>
               <input
                 type="url"
                 value={editing.link || ''}
@@ -821,8 +1004,9 @@ export default function ScholarshipsTab({
                 onChange={(e) => setEditing({ ...editing, open: e.target.checked })}
                 className="w-4 h-4 accent-[#ff4500]"
               />
-              <label htmlFor="sch-open" className="text-sm font-semibold">
-                المنحة مفتوحة حالياً للتقديم
+              <label htmlFor="sch-open" className="inline-flex items-center gap-1.5 text-sm font-semibold">
+                <span>المنحة مفتوحة حالياً للتقديم</span>
+                {fieldHighlightBadge('open')}
               </label>
             </div>
           </div>
@@ -830,8 +1014,9 @@ export default function ScholarshipsTab({
 
         {/* Section 2: Full Description */}
         <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-white/10">
-          <label className="block text-sm font-bold text-slate-900 dark:text-white">
-            2. الوصف الكامل للمنحة
+          <label className="inline-flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
+            <span>2. الوصف الكامل للمنحة</span>
+            {fieldHighlightBadge('description')}
           </label>
           <textarea
             rows={4}
@@ -854,6 +1039,7 @@ export default function ScholarshipsTab({
             placeholder="مثال: رسوم دراسية كاملة / راتب شهري / سكن جامعي..."
             addButtonLabel="إضافة ميزة"
             onChange={(next) => setEditing({ ...editing, benefits: next })}
+            badge={fieldHighlightBadge('benefits')}
           />
 
           <StructuredListEditor
@@ -862,10 +1048,11 @@ export default function ScholarshipsTab({
             placeholder="مثال: شهادة ثانوية بمعدل لا يقل عن 80%..."
             addButtonLabel="إضافة شرط"
             onChange={(next) => setEditing({ ...editing, requirements: next })}
+            badge={fieldHighlightBadge('requirements')}
           />
 
           <StructuredListEditor
-            title="المستندات المطلوبة"
+            title="المستندات المطلوبة (الإجبارية)"
             items={editing.documents?.required || []}
             placeholder="مثال: جواز سفر ساري المفعول — إجباري..."
             addButtonLabel="إضافة مستند"
@@ -875,6 +1062,21 @@ export default function ScholarshipsTab({
                 documents: { ...(editing.documents || {}), required: next },
               })
             }
+            badge={fieldHighlightBadge('requiredFiles')}
+          />
+
+          <StructuredListEditor
+            title="المستندات الاختيارية"
+            items={editing.documents?.optional || []}
+            placeholder="مثال: خطاب توصية / شهادة لغة إنجليزية..."
+            addButtonLabel="إضافة مستند اختياري"
+            onChange={(next) =>
+              setEditing({
+                ...editing,
+                documents: { ...(editing.documents || {}), optional: next },
+              })
+            }
+            badge={fieldHighlightBadge('optionalFiles')}
           />
 
           <StructuredListEditor
@@ -883,7 +1085,180 @@ export default function ScholarshipsTab({
             placeholder="مثال: الهندسة، الطب، علوم الحاسب..."
             addButtonLabel="إضافة تخصص"
             onChange={(next) => setEditing({ ...editing, majors: next })}
+            badge={fieldHighlightBadge('majors')}
           />
+        </div>
+
+        {/* Section 4: Notes, Community Links & Extra Sections */}
+        <div className="space-y-4 pt-2 border-t border-slate-100 dark:border-white/10">
+          <div className="flex items-center gap-2 text-xs font-extrabold text-[#ff4500]">
+            <Link2 className="w-4 h-4" />
+            <span>4. الملاحظات وروابط المجتمع والأقسام الإضافية</span>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="inline-flex items-center gap-2 text-xs font-semibold">
+              <span>ملاحظات وتفاصيل إضافية</span>
+              {fieldHighlightBadge('notes')}
+            </label>
+            <textarea
+              rows={3}
+              value={editing.notes || ''}
+              onChange={(e) => setEditing({ ...editing, notes: e.target.value })}
+              placeholder="أي تنبيهات أو ملاحظات مهمة للمتقدمين..."
+              className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/5 text-sm leading-relaxed"
+            />
+          </div>
+
+          <div className="grid sm:grid-cols-2 gap-4">
+            <div>
+              <label className="inline-flex items-center gap-1.5 text-xs font-semibold mb-1">
+                <span>رابط قناة المنحة (تليجرام)</span>
+                {fieldHighlightBadge('groupLink')}
+              </label>
+              <input
+                type="url"
+                value={editing.groupLink || ''}
+                onChange={(e) => setEditing({ ...editing, groupLink: e.target.value })}
+                placeholder="https://t.me/..."
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/5 text-sm"
+                dir="ltr"
+              />
+            </div>
+
+            <div>
+              <label className="inline-flex items-center gap-1.5 text-xs font-semibold mb-1">
+                <span>رابط مجموعة المناقشة</span>
+                {fieldHighlightBadge('discussionLink')}
+              </label>
+              <input
+                type="url"
+                value={editing.discussionLink || ''}
+                onChange={(e) => setEditing({ ...editing, discussionLink: e.target.value })}
+                placeholder="https://t.me/..."
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/5 text-sm"
+                dir="ltr"
+              />
+            </div>
+          </div>
+
+          {/* Extra Sections Editor */}
+          <div className="p-4 rounded-2xl bg-slate-50/80 dark:bg-white/[0.03] border border-slate-200/80 dark:border-white/10 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h4 className="inline-flex items-center gap-2 font-bold text-sm text-slate-900 dark:text-white">
+                <span>أقسام إضافية مخصصة</span>
+                {fieldHighlightBadge('extraSections')}
+              </h4>
+              <button
+                type="button"
+                onClick={() =>
+                  setEditing({
+                    ...editing,
+                    extraSections: [
+                      ...(editing.extraSections || []),
+                      { title: '', type: 'text', content: '' },
+                    ],
+                  })
+                }
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#1a3a6e] text-white text-xs font-bold hover:opacity-90"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                إضافة قسم إضافي
+              </button>
+            </div>
+
+            {(editing.extraSections || []).length === 0 ? (
+              <p className="text-xs text-slate-400">
+                لا توجد أقسام إضافية — ستظهر هنا تلقائياً إذا احتوى النص المنسوخ على عناوين إضافية مثل «الجدول الزمني» أو «شروط الاختبار».
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {(editing.extraSections || []).map((sec, idx) => (
+                  <div
+                    key={idx}
+                    className="p-3 rounded-xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 space-y-2"
+                  >
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={sec.title}
+                        onChange={(e) => {
+                          const next = [...(editing.extraSections || [])];
+                          next[idx] = { ...sec, title: e.target.value };
+                          setEditing({ ...editing, extraSections: next });
+                        }}
+                        placeholder="عنوان القسم (مثال: الجدول الزمني)"
+                        className="flex-1 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-xs font-bold"
+                      />
+                      <select
+                        value={sec.type}
+                        onChange={(e) => {
+                          const nextType = e.target.value as 'list' | 'text';
+                          const next = [...(editing.extraSections || [])];
+                          if (nextType === 'list') {
+                            const items =
+                              sec.items && sec.items.length > 0
+                                ? sec.items
+                                : (sec.content || '').split('\n').filter(Boolean);
+                            next[idx] = { title: sec.title, type: 'list', items };
+                          } else {
+                            const content =
+                              sec.content || (sec.items ? sec.items.join('\n') : '');
+                            next[idx] = { title: sec.title, type: 'text', content };
+                          }
+                          setEditing({ ...editing, extraSections: next });
+                        }}
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-xs"
+                      >
+                        <option value="text">نص</option>
+                        <option value="list">قائمة نقاط</option>
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = (editing.extraSections || []).filter((_, i) => i !== idx);
+                          setEditing({ ...editing, extraSections: next });
+                        }}
+                        className="p-1.5 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20"
+                        title="حذف القسم"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+
+                    {sec.type === 'list' ? (
+                      <textarea
+                        rows={3}
+                        value={(sec.items || []).join('\n')}
+                        onChange={(e) => {
+                          const next = [...(editing.extraSections || [])];
+                          next[idx] = {
+                            ...sec,
+                            items: e.target.value.split('\n'),
+                          };
+                          setEditing({ ...editing, extraSections: next });
+                        }}
+                        placeholder="كل سطر يمثل نقطة مستقلة..."
+                        className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50/60 dark:bg-white/5 text-xs leading-relaxed"
+                      />
+                    ) : (
+                      <textarea
+                        rows={3}
+                        value={sec.content || ''}
+                        onChange={(e) => {
+                          const next = [...(editing.extraSections || [])];
+                          next[idx] = { ...sec, content: e.target.value };
+                          setEditing({ ...editing, extraSections: next });
+                        }}
+                        placeholder="محتوى القسم..."
+                        className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50/60 dark:bg-white/5 text-xs leading-relaxed"
+                      />
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="flex justify-end gap-2 pt-2">
@@ -920,6 +1295,8 @@ export default function ScholarshipsTab({
               setEditing(emptyScholarship());
               setIsNew(true);
               setIdManuallyEdited(false);
+              setPreApplySnapshot(null);
+              setHighlightedFields(new Set());
             }}
             className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#ff4500] text-white text-sm font-bold shrink-0"
           >
@@ -1032,6 +1409,8 @@ export default function ScholarshipsTab({
                     setEditing({ ...s });
                     setIsNew(false);
                     setIdManuallyEdited(true);
+                    setPreApplySnapshot(null);
+                    setHighlightedFields(new Set());
                   }}
                   className="px-2.5 py-1.5 rounded-lg bg-sky-500/10 text-sky-600 dark:text-sky-400 text-xs font-semibold flex items-center gap-1"
                 >

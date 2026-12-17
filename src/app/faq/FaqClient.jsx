@@ -525,7 +525,7 @@ export default function FaqClient() {
             </span>
             <h2 className="text-2xl font-black">ما لقيت إجابة لسؤالك؟</h2>
             <p className="text-sm md:text-base text-slate-200 max-w-xl">
-              تواصل مع فريق الدعم المباشر أو اطرح سؤالك في قروب مُلم للمنح
+              تواصل مع فريق الدعم المباشر أو اطرح سؤالك في مجتمع مُلم للمنح
               الدراسية على تليجرام — الخدمة مجانية بالكامل.
             </p>
           </div>
@@ -535,13 +535,13 @@ export default function FaqClient() {
               <ArrowLeft size={16} />
             </Button>
             <Button
-              href="https://t.me/Molim_Scholarships"
+              href="https://t.me/Molim_Grants"
               external
               variant="outline"
               size="md"
               className="!text-white !border-white/30 hover:!bg-white/10"
             >
-              <span>اسأل في قروب المنح</span>
+              <span>اسأل في مُلم للمنح</span>
             </Button>
           </div>
         </section>
