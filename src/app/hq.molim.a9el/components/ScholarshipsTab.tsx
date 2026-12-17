@@ -575,8 +575,8 @@ const emptyScholarship = (): ScholarshipItem => ({
   link: '',
   open: true,
   notes: '',
-  groupLink: '',
-  discussionLink: '',
+  groupLink: 'https://t.me/molim_team',
+  discussionLink: 'https://t.me/molim_grants',
   extraSections: [],
 });
 

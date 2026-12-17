@@ -382,13 +382,13 @@ export const OFFICIAL_CONTACTS = [
 
 export const TELEGRAM_COMMUNITY_LINKS = [
   {
-    title: 'مُلِم للمنح الدراسية (@Molim_Grants)',
-    desc: 'أحدث المنح الدراسية وروابط التقديم الرسمية والنقاشات والاستفسارات في مكان واحد.',
-    href: 'https://t.me/Molim_Grants',
+    title: 'قناة مُلِم للمنح الدراسية (@molim_team)',
+    desc: 'أحدث إعلانات المنح الدراسية وروابط التقديم الرسمية والأخبار العامة لمُلم.',
+    href: 'https://t.me/molim_team',
   },
   {
-    title: 'قناة فريق مُلِم الرئيسية (@Molim_Team)',
-    desc: 'الأخبار الرسمية والتحديثات العامة لفريق ومبادرة مُلِم.',
-    href: 'https://t.me/Molim_Team',
+    title: 'جروب مُلِم للمنح الدراسية (@molim_grants)',
+    desc: 'مجموعة المناقشة والاستفسارات حول المنح الدراسية مع الفريق والطلاب.',
+    href: 'https://t.me/molim_grants',
   },
 ];

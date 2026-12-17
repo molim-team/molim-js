@@ -14,11 +14,11 @@ import {
 const CHANNELS = [
   {
     id: 'telegram',
-    title: 'مُلم للمنح الدراسية',
-    desc: 'تنبيهات يومية بالمنح الجديدة ومساعدة مباشرة من الفريق ولمام',
+    title: 'قناة مُلِم للمنح الدراسية',
+    desc: 'تنبيهات يومية بالمنح الجديدة وأحدث الفرص الممولة',
     cta: 'انضم الآن',
     icon: Send,
-    href: 'https://t.me/Molim_Grants',
+    href: 'https://t.me/molim_team',
     tone: 'tg',
   },
   {

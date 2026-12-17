@@ -154,12 +154,22 @@ export default function Footer() {
           </a>
 
           <a
-            href="https://t.me/Molim_Grants"
+            href="https://t.me/molim_team"
             target="_blank"
             rel="noopener noreferrer"
             className="molim-footer__link"
           >
-            <span>مُلم للمنح الدراسية — تليجرام</span>
+            <span>قناة مُلِم للمنح الدراسية — تليجرام</span>
+            <ArrowUpRight size={14} aria-hidden="true" className="shrink-0 opacity-70" />
+          </a>
+
+          <a
+            href="https://t.me/molim_grants"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="molim-footer__link"
+          >
+            <span>جروب مُلِم للمنح الدراسية — تليجرام</span>
             <ArrowUpRight size={14} aria-hidden="true" className="shrink-0 opacity-70" />
           </a>
 

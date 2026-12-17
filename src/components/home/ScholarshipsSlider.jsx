@@ -11,9 +11,11 @@ import {
   ArrowLeft,
   ExternalLink,
   Share2,
+  Check,
 } from 'lucide-react';
 import { useFavorites } from '@/lib/context/FavoritesContext';
 import { getIsOpen, getDaysLeft, isFullyFunded } from '@/lib/scholarshipUtils';
+import { shareScholarshipItem } from '@/lib/scholarshipShare';
 
 function getCountdown(deadline) {
   const diff = getDaysLeft(deadline);
@@ -29,7 +31,7 @@ function getCountdown(deadline) {
   return { text: `باقي ${daysText}`, urgent: diff <= 7 };
 }
 
-function CompactScholarshipCard({ s, active, onFavClick, onShareClick }) {
+function CompactScholarshipCard({ s, active, copied, onFavClick, onShareClick }) {
   const cd = getCountdown(s.deadline);
 
   return (
@@ -122,10 +124,11 @@ function CompactScholarshipCard({ s, active, onFavClick, onShareClick }) {
         <button
           type="button"
           onClick={onShareClick}
-          aria-label={`مشاركة منحة ${s.name}`}
+          aria-label={copied ? 'تم نسخ تفاصيل المنحة' : `مشاركة منحة ${s.name}`}
+          title={copied ? 'تم نسخ تفاصيل المنحة!' : 'مشاركة'}
           className="p-2 rounded-xl border border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:border-[#ff4500] hover:text-[#ff4500] transition-colors cursor-pointer"
         >
-          <Share2 size={15} />
+          {copied ? <Check size={15} className="text-emerald-600" /> : <Share2 size={15} />}
         </button>
       </div>
     </article>
@@ -136,6 +139,7 @@ export default function ScholarshipsSlider({ scholarships }) {
   const { favorites, toggleFav: favToggle, user } = useFavorites();
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [activeTab, setActiveTab] = useState('closing');
+  const [copiedId, setCopiedId] = useState(null);
 
   const openScholarships = useMemo(
     () => scholarships.filter((s) => getIsOpen(s)),
@@ -172,16 +176,15 @@ export default function ScholarshipsSlider({ scholarships }) {
     if (!success) setShowAuthModal(true);
   };
 
-  const handleShare = (e, id, name) => {
+  const handleShare = async (e, scholarship) => {
     e.preventDefault();
     e.stopPropagation();
-    const url = `${window.location.origin}/scholarship/${id}`;
-    const text = `🎓 ${name}\n`;
-    if (navigator.share) {
-      navigator.share({ title: `منحة ${name}`, text, url });
-    } else {
-      navigator.clipboard.writeText(`${text}\n${url}`);
-      alert('تم نسخ رابط المنحة!');
+    const result = await shareScholarshipItem(scholarship);
+    if (result.ok && result.method === 'copy') {
+      setCopiedId(String(scholarship.id));
+      setTimeout(() => {
+        setCopiedId((prev) => (prev === String(scholarship.id) ? null : prev));
+      }, 2500);
     }
   };
 
@@ -245,8 +248,9 @@ export default function ScholarshipsSlider({ scholarships }) {
               key={s.id}
               s={s}
               active={favorites.includes(String(s.id))}
+              copied={copiedId === String(s.id)}
               onFavClick={(e) => handleFav(e, s.id)}
-              onShareClick={(e) => handleShare(e, s.id, s.name)}
+              onShareClick={(e) => handleShare(e, s)}
             />
           ))}
         </div>

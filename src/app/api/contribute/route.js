@@ -1,5 +1,69 @@
 import { NextResponse } from 'next/server';
+import fs from 'fs/promises';
+import path from 'path';
 import { getSupabase } from '@/lib/supabase';
+
+const GH_OWNER = 'molim-team';
+const GH_REPO = 'molim-js';
+
+async function saveContributorImage(rawBase64, rawFileName, prefix) {
+  const cleaned = String(rawBase64 || '').replace(/^data:[^;]+;base64,/, '').trim();
+  const baseName = path.basename(String(rawFileName || '')).trim();
+  if (!cleaned || !baseName) return '';
+
+  const ext = path.extname(baseName).toLowerCase() || '.jpg';
+  const allowedExts = ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.avif'];
+  if (!allowedExts.includes(ext)) {
+    throw new Error('صيغة الصورة غير مدعومة (المسموح: PNG, JPG, WEBP, GIF)');
+  }
+
+  const buffer = Buffer.from(cleaned, 'base64');
+  if (buffer.length > 2.5 * 1024 * 1024) {
+    throw new Error('حجم الصورة كبير جداً (الحد الأقصى 2.5 ميجابايت)');
+  }
+
+  const safeBase =
+    path
+      .basename(baseName, ext)
+      .replace(/[^\w-]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 36) || prefix;
+  const safeName = `${prefix}-${Date.now()}-${safeBase}${ext}`;
+  const repoPath = `public/uploads/contributors/${safeName}`;
+  const publicUrl = `/uploads/contributors/${safeName}`;
+
+  if (process.env.NODE_ENV === 'development') {
+    const absPath = path.resolve(/*turbopackIgnore: true*/ process.cwd(), repoPath);
+    await fs.mkdir(path.dirname(absPath), { recursive: true });
+    await fs.writeFile(absPath, buffer);
+    return publicUrl;
+  }
+
+  const githubToken = process.env.GITHUB_TOKEN || '';
+  if (githubToken) {
+    const ghUrl = `https://api.github.com/repos/${GH_OWNER}/${GH_REPO}/contents/${encodeURIComponent(repoPath).replace(/%2F/g, '/')}`;
+    const ghRes = await fetch(ghUrl, {
+      method: 'PUT',
+      headers: {
+        Authorization: `token ${githubToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        message: `Upload training contributor ${prefix}: ${safeName}`,
+        content: cleaned,
+      }),
+    });
+    if (!ghRes.ok) {
+      throw new Error('تعذر حفظ الصورة حالياً، يرجى المحاولة لاحقاً.');
+    }
+    return publicUrl;
+  }
+
+  const absPath = path.resolve(/*turbopackIgnore: true*/ process.cwd(), repoPath);
+  await fs.mkdir(path.dirname(absPath), { recursive: true });
+  await fs.writeFile(absPath, buffer);
+  return publicUrl;
+}
 
 // Simple in-memory rate limiting
 const rateLimitStore = new Map();
@@ -21,7 +85,7 @@ function checkRateLimit(ip) {
   return userRecord.count <= MAX_REQUESTS_PER_WINDOW;
 }
 
-const VALID_TYPES = new Set(['guide', 'major', 'workshop', 'story', 'general']);
+const VALID_TYPES = new Set(['guide', 'major', 'workshop', 'story', 'general', 'training_contributor']);
 
 const TYPE_LABELS = {
   guide: 'اقتراح دليل',
@@ -29,6 +93,7 @@ const TYPE_LABELS = {
   workshop: 'تقديم بث أو ورشة',
   story: 'شارك قصتك',
   general: 'اقتراح منحة أو فكرة عامة',
+  training_contributor: 'مساهم في نشر برنامج تدريبي',
 };
 
 const CORS_HEADERS = {
@@ -84,6 +149,11 @@ export async function POST(req) {
       advice,
       allowPublish,
       honeypot,
+      // Training contributor image uploads
+      logoBase64,
+      logoFileName,
+      proofBase64,
+      proofFileName,
     } = body;
 
     // 1. Honeypot check
@@ -190,6 +260,40 @@ export async function POST(req) {
       }
     }
 
+    let finalDetails = cleanDetails;
+    if (type === 'training_contributor') {
+      if (!cleanName) {
+        return NextResponse.json(
+          { error: 'يرجى كتابة اسمك أو اسم القناة / المبادرة.' },
+          { status: 400, headers: CORS_HEADERS }
+        );
+      }
+      if (!proofBase64) {
+        return NextResponse.json(
+          { error: 'يرجى إرفاق لقطة شاشة تثبت مساهمتك في نشر البرنامج.' },
+          { status: 400, headers: CORS_HEADERS }
+        );
+      }
+      try {
+        const proofUrl = await saveContributorImage(proofBase64, proofFileName || 'proof.jpg', 'proof');
+        const logoUrl = logoBase64
+          ? await saveContributorImage(logoBase64, logoFileName || 'logo.jpg', 'logo')
+          : '';
+        const imageLines = [
+          logoUrl ? `صورة الشعار: ${logoUrl}` : '',
+          proofUrl ? `إثبات المساهمة: ${proofUrl}` : '',
+        ].filter(Boolean);
+        if (imageLines.length > 0) {
+          finalDetails = `${cleanDetails}\n\n${imageLines.join('\n')}`;
+        }
+      } catch (uploadErr) {
+        return NextResponse.json(
+          { error: uploadErr?.message || 'تعذر رفع الصور المرفقة.' },
+          { status: 400, headers: CORS_HEADERS }
+        );
+      }
+    }
+
     // 4. Persist to Supabase contribute_submissions (for Master Dashboard Inbox)
     let savedToSupabase = false;
     try {
@@ -199,7 +303,7 @@ export async function POST(req) {
         type_label: TYPE_LABELS[type],
         title: cleanTitle,
         category: cleanCategory,
-        details: cleanDetails,
+        details: finalDetails,
         name: cleanName || 'غير مذكور',
         email: cleanEmail,
         telegram: cleanTelegram,

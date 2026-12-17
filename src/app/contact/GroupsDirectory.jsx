@@ -10,18 +10,18 @@ import {
 
 const OFFICIAL_TELEGRAM_CHANNELS = [
   {
-    label: 'مُلم للمنح الدراسية (القناة وقروب الاستفسارات)',
-    tag: '@Molim_Grants',
-    href: 'https://t.me/Molim_Grants',
-    icon: MessageCircle,
-    accent: 'text-[#ff4500] bg-[#ff4500]/10',
-  },
-  {
-    label: 'قناة فريق مُلم الرئيسية',
-    tag: '@Molim_Team',
-    href: 'https://t.me/Molim_Team',
+    label: 'قناة مُلِم للمنح الدراسية',
+    tag: '@molim_team',
+    href: 'https://t.me/molim_team',
     icon: Send,
     accent: 'text-[#0088cc] bg-[#0088cc]/10',
+  },
+  {
+    label: 'جروب مُلِم للمنح الدراسية (المناقشة والاستفسارات)',
+    tag: '@molim_grants',
+    href: 'https://t.me/molim_grants',
+    icon: MessageCircle,
+    accent: 'text-[#ff4500] bg-[#ff4500]/10',
   },
 ];
 

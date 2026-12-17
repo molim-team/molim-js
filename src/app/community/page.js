@@ -48,20 +48,20 @@ const BENEFITS = [
 
 const OFFICIAL_TELEGRAM_CHANNELS = [
   {
-    title: 'مُلم للمنح الدراسية',
-    handle: '@Molim_Grants',
-    desc: 'جميع إعلانات المنح الدراسية الممولة والنقاشات والاستفسارات في مكان واحد مع مساعد مُلم الذكي (لمام).',
-    href: 'https://t.me/Molim_Grants',
-    badge: 'القناة وقروب الاستفسارات',
-    icon: MessageCircle,
+    title: 'قناة مُلِم للمنح الدراسية',
+    handle: '@molim_team',
+    desc: 'القناة الرسمية لجميع إعلانات المنح الدراسية الممولة، الأخبار الرسمية، والفرص الجديدة.',
+    href: 'https://t.me/molim_team',
+    badge: 'قناة المنح الرسمية',
+    icon: Send,
   },
   {
-    title: 'قناة فريق مُلم الرئيسية',
-    handle: '@Molim_Team',
-    desc: 'القناة الأساسية لفريق ومبادرة مُلم للأخبار الرسمية، التحديثات العامة، والفعاليات.',
-    href: 'https://t.me/Molim_Team',
-    badge: 'القناة الرئيسية',
-    icon: Send,
+    title: 'جروب مُلِم للمنح الدراسية',
+    handle: '@molim_grants',
+    desc: 'مجموعة المناقشة والاستفسارات لتبادل الخبرات والإجابة على أسئلة التقديم مع الفريق ولمام.',
+    href: 'https://t.me/molim_grants',
+    badge: 'جروب المناقشة والاستفسارات',
+    icon: MessageCircle,
   },
 ];
 
@@ -83,19 +83,19 @@ export default function CommunityPage() {
             لتسهيل المتابعة ومنع التشتت.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-            <Button href="https://t.me/Molim_Grants" external variant="primary" size="lg">
-              <MessageCircle size={18} />
-              <span>مُلم للمنح الدراسية</span>
+            <Button href="https://t.me/molim_team" external variant="primary" size="lg">
+              <Send size={18} />
+              <span>قناة مُلِم للمنح الدراسية</span>
             </Button>
             <Button
-              href="https://t.me/Molim_Team"
+              href="https://t.me/molim_grants"
               external
               variant="outline"
               size="lg"
               className="!text-white !border-white/30 hover:!bg-white/10"
             >
-              <Send size={18} />
-              <span>قناة فريق مُلم الرئيسية</span>
+              <MessageCircle size={18} />
+              <span>جروب مُلِم للمنح الدراسية</span>
             </Button>
             <Button
               href="https://youtube.com/@molim_team"

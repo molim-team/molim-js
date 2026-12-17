@@ -7,6 +7,7 @@ import {
   Heart,
   MapPin,
   GraduationCap,
+  Check,
   CheckCircle2,
   XCircle,
   Calendar,
@@ -26,6 +27,7 @@ import {
   isClosingSoon,
   formatDaysLeft,
 } from '@/lib/scholarshipUtils';
+import { shareScholarshipItem } from '@/lib/scholarshipShare';
 
 // قصّ النص بأمان حسب نقاط Unicode حتى لا ينقسم الإيموجي (surrogate pair) ويسبب خطأ Hydration
 function truncateSafe(value, max) {
@@ -51,6 +53,7 @@ function CountryFlag({ flag, country }) {
 export default function ScholarshipCard({ s, user, favToggle, favorites }) {
   const isFav = favorites.includes(String(s.id));
   const [showAuthModal, setShowAuthModal] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   const isOpen = getIsOpen(s);
   const days = getDaysLeft(s.deadline);
@@ -69,17 +72,10 @@ export default function ScholarshipCard({ s, user, favToggle, favorites }) {
 
   const shareScholarship = async (e) => {
     e.preventDefault();
-    const url = `${window.location.origin}/scholarship/${s.id}`;
-    const text = `🎓 ${s.name}\nآخر موعد للتقديم: ${s.deadline || 'غير محدد'}\n`;
-    try {
-      if (navigator.share) {
-        await navigator.share({ title: `منحة ${s.name}`, text, url });
-      } else {
-        await navigator.clipboard.writeText(`${text}\n${url}`);
-        alert('✅ تم نسخ رابط المنحة!');
-      }
-    } catch {
-      // المستخدم أغلق نافذة المشاركة — ما نحتاج نعمل شيء
+    const result = await shareScholarshipItem(s);
+    if (result.ok && result.method === 'copy') {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
     }
   };
 
@@ -193,10 +189,10 @@ export default function ScholarshipCard({ s, user, favToggle, favorites }) {
           type="button"
           className="sc-card__icon-btn"
           onClick={shareScholarship}
-          aria-label={`مشاركة منحة ${s.name}`}
-          title="مشاركة"
+          aria-label={copied ? 'تم نسخ تفاصيل المنحة' : `مشاركة منحة ${s.name}`}
+          title={copied ? 'تم نسخ تفاصيل المنحة!' : 'مشاركة'}
         >
-          <Share2 size={16} />
+          {copied ? <Check size={16} /> : <Share2 size={16} />}
         </button>
       </div>
     </article>

@@ -1,8 +1,64 @@
 import { NextRequest, NextResponse } from 'next/server';
+import fs from 'fs/promises';
+import path from 'path';
 import { getSupabase } from '@/lib/supabase';
 import { resolveLiveMasterSession, hasPermission, hasSectionAccess } from '@/lib/masterAuth';
 
 export const dynamic = 'force-dynamic';
+
+const GH_OWNER = 'molim-team';
+const GH_REPO = 'molim-js';
+
+async function deleteContributorAsset(publicPath: string, reason: string) {
+  const trimmed = String(publicPath || '').trim();
+  if (!trimmed.startsWith('/uploads/contributors/') || trimmed.includes('..')) return false;
+  const safeFileName = path.basename(trimmed);
+  if (!safeFileName) return false;
+
+  const repoPath = `public/uploads/contributors/${safeFileName}`;
+  let deleted = false;
+
+  // Delete local file if present
+  try {
+    const absPath = path.resolve(/*turbopackIgnore: true*/ process.cwd(), repoPath);
+    await fs.unlink(absPath);
+    deleted = true;
+  } catch {
+    // File may not exist locally
+  }
+
+  // Delete from GitHub in production when GITHUB_TOKEN is configured
+  const githubToken = process.env.GITHUB_TOKEN || '';
+  if (githubToken && process.env.NODE_ENV !== 'development') {
+    try {
+      const ghUrl = `https://api.github.com/repos/${GH_OWNER}/${GH_REPO}/contents/${encodeURIComponent(repoPath).replace(/%2F/g, '/')}`;
+      const checkRes = await fetch(ghUrl, {
+        headers: { Authorization: `token ${githubToken}`, 'Cache-Control': 'no-cache' },
+      });
+      if (checkRes.ok) {
+        const existing = (await checkRes.json()) as { sha?: string };
+        if (existing.sha) {
+          const delRes = await fetch(ghUrl, {
+            method: 'DELETE',
+            headers: {
+              Authorization: `token ${githubToken}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              message: `Cleanup contributor image (${reason}): ${safeFileName}`,
+              sha: existing.sha,
+            }),
+          });
+          if (delRes.ok) deleted = true;
+        }
+      }
+    } catch {
+      // Ignore remote cleanup errors
+    }
+  }
+
+  return deleted;
+}
 
 function tryGetSupabase() {
   try {
@@ -35,7 +91,7 @@ export async function POST(req: NextRequest) {
   }
 
   if (action === 'list-contributions') {
-    if (!hasSectionAccess(session, 'inbox')) {
+    if (!hasSectionAccess(session, 'inbox') && !hasSectionAccess(session, 'training')) {
       return NextResponse.json({ error: 'غير مصرح' }, { status: 403 });
     }
     const { data, error } = await sb
@@ -56,8 +112,10 @@ export async function POST(req: NextRequest) {
     const allowed = isStoryPublish
       ? hasPermission(session, 'inbox.publish_stories')
       : status === 'converted'
-      ? hasPermission(session, 'inbox.convert') || hasPermission(session, 'inbox.review')
-      : hasPermission(session, 'inbox.review');
+      ? hasPermission(session, 'inbox.convert') ||
+        hasPermission(session, 'inbox.review') ||
+        hasPermission(session, 'training.edit')
+      : hasPermission(session, 'inbox.review') || hasPermission(session, 'training.edit');
     if (!allowed) {
       return NextResponse.json({ error: 'ليس لديك صلاحية تنفيذ هذا الإجراء في الوارد' }, { status: 403 });
     }
@@ -67,6 +125,42 @@ export async function POST(req: NextRequest) {
 
     const updates: Record<string, unknown> = { status };
     if (adminNote !== undefined) updates.admin_note = adminNote;
+
+    // Auto-cleanup proof screenshot on approval/conversion (and unused logo on rejection) to save storage
+    if (['approved', 'converted', 'rejected'].includes(status)) {
+      const { data: existingRow } = await sb
+        .from('contribute_submissions')
+        .select('type, details')
+        .eq('id', id)
+        .single();
+
+      if (existingRow && existingRow.type === 'training_contributor' && typeof existingRow.details === 'string') {
+        let nextDetails = existingRow.details;
+        const proofMatch = nextDetails.match(/إثبات المساهمة:\s*(\/uploads\/contributors\/\S+)/);
+        if (proofMatch?.[1]) {
+          await deleteContributorAsset(proofMatch[1], `proof-${status}`);
+          nextDetails = nextDetails.replace(
+            proofMatch[0],
+            'إثبات المساهمة: (تم حذف لقطة الشاشة تلقائياً بعد المراجعة لتوفير المساحة)'
+          );
+        }
+
+        if (status === 'rejected') {
+          const logoMatch = nextDetails.match(/صورة الشعار:\s*(\/uploads\/contributors\/\S+)/);
+          if (logoMatch?.[1]) {
+            await deleteContributorAsset(logoMatch[1], 'logo-rejected');
+            nextDetails = nextDetails.replace(
+              logoMatch[0],
+              'صورة الشعار: (تم حذف الصورة تلقائياً بعد الرفض لتوفير المساحة)'
+            );
+          }
+        }
+
+        if (nextDetails !== existingRow.details) {
+          updates.details = nextDetails;
+        }
+      }
+    }
 
     const { error } = await sb.from('contribute_submissions').update(updates).eq('id', id);
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });

@@ -1,25 +1,22 @@
 "use client";
 
+import { useState } from "react";
+import { shareScholarshipItem } from "@/lib/scholarshipShare";
+
 export default function ShareButton({ scholarship, id }) {
-  const shareScholarship = () => {
-    const s = scholarship;
-    const cleanUrl = `${window.location.origin}/scholarship/${id}`;
+  const [copied, setCopied] = useState(false);
 
-    let text = `🎓 ${s.name}\n\n🌍 الدولة: ${s.country}\n⏰ آخر موعد: ${s.deadline}\n\n🔗 ${cleanUrl}\nعبر منصة مُلم 🎓`;
-
-    if (navigator.share) {
-      navigator.share({
-        title: `مُلم | ${s.name}`,
-        text: text,
-      }).catch(console.error);
-    } else {
-      navigator.clipboard.writeText(cleanUrl).then(() => alert('تم نسخ رابط المنحة بنجاح'));
+  const shareScholarship = async () => {
+    const result = await shareScholarshipItem({ ...scholarship, id: scholarship?.id ?? id });
+    if (result.ok && result.method === "copy") {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
     }
   };
 
   return (
     <button onClick={shareScholarship} className="btn-main">
-      📤 شارك تفاصيل المنحة
+      {copied ? "✅ تم نسخ تفاصيل المنحة!" : "📤 شارك تفاصيل المنحة"}
     </button>
   );
 }

@@ -2,9 +2,27 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { Edit3, ExternalLink, Plus, Save, Trash2 } from 'lucide-react';
+import {
+  Bell,
+  CheckCircle2,
+  Edit3,
+  ExternalLink,
+  Handshake,
+  ImageIcon,
+  Link2,
+  Plus,
+  RefreshCw,
+  Save,
+  Trash2,
+  Upload,
+  UserCheck,
+  Users,
+  X,
+  XCircle,
+} from 'lucide-react';
 import { checkPermission, masterFetch } from './apiClient';
 import CustomSelect from '@/components/ui/CustomSelect';
+import type { ContributeItem } from './InboxTab';
 
 export interface TrainingSection {
   heading: string;
@@ -34,6 +52,16 @@ export interface TrainingMediaItem {
   duration?: string;
   thumbnail?: string;
   description?: string;
+  upcoming?: boolean;
+  scheduledDate?: string;
+}
+
+export interface TrainingCreditItem {
+  id: string;
+  name: string;
+  role?: string;
+  image?: string;
+  url?: string;
 }
 
 export interface TrainingProgram {
@@ -47,6 +75,9 @@ export interface TrainingProgram {
   active: boolean;
   passScore: number;
   items?: TrainingMediaItem[];
+  team?: TrainingCreditItem[];
+  partnerships?: TrainingCreditItem[];
+  participants?: TrainingCreditItem[];
   modules: TrainingModule[];
   questions: TrainingQuestion[];
 }
@@ -62,6 +93,8 @@ interface TrainingTabProps {
   permissions: string[];
   data: TrainingData;
   sha: string;
+  contributorRequests?: ContributeItem[];
+  onRefreshContributors?: () => void;
   onUpdated: (data: TrainingData, newSha: string) => void;
   onNotify: (msg: string, type?: 'success' | 'error') => void;
 }
@@ -71,6 +104,8 @@ export default function TrainingTab({
   permissions,
   data,
   sha,
+  contributorRequests = [],
+  onRefreshContributors,
   onUpdated,
   onNotify,
 }: TrainingTabProps) {
@@ -82,11 +117,141 @@ export default function TrainingTab({
   const canDelete = checkPermission(permissions, 'training.delete');
   const canOpenEditor = canEditBasic || canManageMedia || canManageModules || canManageQuestions;
 
+  const [subTab, setSubTab] = useState<'programs' | 'contributors'>('programs');
   const [editing, setEditing] = useState<TrainingProgram | null>(null);
   const [isNew, setIsNew] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [uploadingKey, setUploadingKey] = useState<string | null>(null);
+  const [selectedProgramMap, setSelectedProgramMap] = useState<Record<string, string>>({});
 
   const programs = data?.programs || [];
+  const pendingContributorsCount = contributorRequests.filter((r) => r.status === 'pending').length;
+
+  const approveContributorRequest = async (reqItem: ContributeItem) => {
+    const matchedProgram =
+      programs.find((p) => p.id === selectedProgramMap[reqItem.id]) ||
+      programs.find((p) => p.title.trim() === (reqItem.category || '').trim()) ||
+      programs[0];
+
+    if (!matchedProgram) {
+      onNotify('لا يوجد برنامج تدريبي لإضافة المساهم إليه', 'error');
+      return;
+    }
+
+    const logoMatch = reqItem.details?.match(/صورة الشعار:\s*(\/uploads\/\S+|https?:\/\/\S+)/);
+    const newContributor: TrainingCreditItem = {
+      id: `contrib-${Date.now()}`,
+      name: (reqItem.name || 'مساهم').trim(),
+      role: 'مساهم في النشر',
+      image: logoMatch?.[1] || '',
+      url: (reqItem.link || '').trim(),
+    };
+
+    const nextPrograms = programs.map((p) =>
+      p.id === matchedProgram.id
+        ? { ...p, participants: [...(p.participants || []), newContributor] }
+        : p
+    );
+
+    const ok = await persist(
+      nextPrograms,
+      `Approve contributor ${newContributor.name} for ${matchedProgram.title}`,
+      'edit'
+    );
+    if (ok) {
+      try {
+        await masterFetch('/api/master-admin/inbox', token, {
+          action: 'update-contribution',
+          id: reqItem.id,
+          status: 'converted',
+        });
+        onRefreshContributors?.();
+      } catch {
+        // Ignore inbox status update failure if user lacks inbox permission
+      }
+      onNotify(`تم اعتماد وإضافة «${newContributor.name}» إلى برنامج «${matchedProgram.title}» ✅`, 'success');
+    }
+  };
+
+  const rejectContributorRequest = async (reqItem: ContributeItem) => {
+    try {
+      await masterFetch('/api/master-admin/inbox', token, {
+        action: 'update-contribution',
+        id: reqItem.id,
+        status: 'rejected',
+      });
+      onRefreshContributors?.();
+      onNotify('تم تحديث حالة الطلب إلى مرفوض', 'success');
+    } catch (err) {
+      onNotify((err as Error).message, 'error');
+    }
+  };
+
+  const uploadTrainingImage = async (file: File, key: string): Promise<string | null> => {
+    if (!file.type.startsWith('image/')) {
+      onNotify('يرجى اختيار ملف صورة صالح (PNG, JPG, WEBP)', 'error');
+      return null;
+    }
+    if (file.size > 3.2 * 1024 * 1024) {
+      onNotify('حجم الصورة أكبر من 3.2 ميجابايت — يرجى ضغطها أو اختيار صورة أصغر', 'error');
+      return null;
+    }
+
+    setUploadingKey(key);
+    try {
+      const contentBase64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('تعذر قراءة الصورة'));
+        reader.readAsDataURL(file);
+      });
+
+      const res = await masterFetch('/api/master-admin/github', token, {
+        action: 'upload-training-image',
+        fileName: file.name,
+        contentBase64,
+      });
+
+      onNotify('تم رفع الصورة بنجاح ✅', 'success');
+      return res.filePath || null;
+    } catch (err) {
+      onNotify((err as Error).message, 'error');
+      return null;
+    } finally {
+      setUploadingKey(null);
+    }
+  };
+
+  const handleCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !editing) return;
+    const uploadedPath = await uploadTrainingImage(file, 'cover');
+    if (uploadedPath) {
+      setEditing((prev) => (prev ? { ...prev, coverImage: uploadedPath } : prev));
+    }
+  };
+
+  const handleCreditImageUpload = async (
+    section: 'team' | 'partnerships' | 'participants',
+    idx: number,
+    itemId: string,
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !editing) return;
+    const uploadedPath = await uploadTrainingImage(file, `${section}-${itemId}`);
+    if (uploadedPath) {
+      setEditing((prev) => {
+        if (!prev) return prev;
+        const list = [...(prev[section] || [])];
+        if (!list[idx]) return prev;
+        list[idx] = { ...list[idx], image: uploadedPath };
+        return { ...prev, [section]: list };
+      });
+    }
+  };
 
   const persist = async (
     nextPrograms: TrainingProgram[],
@@ -125,9 +290,15 @@ export default function TrainingTab({
       onNotify('يرجى إدخال معرف البرنامج وعنوانه', 'error');
       return;
     }
+    const cleanedEditing: TrainingProgram = {
+      ...editing,
+      team: (editing.team || []).filter((c) => c.name.trim() || c.image || c.url?.trim()),
+      partnerships: (editing.partnerships || []).filter((c) => c.name.trim() || c.image || c.url?.trim()),
+      participants: (editing.participants || []).filter((c) => c.name.trim() || c.image || c.url?.trim()),
+    };
     const nextPrograms = isNew
-      ? [...programs, editing]
-      : programs.map((p) => (p.id === editing.id ? editing : p));
+      ? [...programs, cleanedEditing]
+      : programs.map((p) => (p.id === cleanedEditing.id ? cleanedEditing : p));
     const ok = await persist(
       nextPrograms,
       `${isNew ? 'Add' : 'Update'} training program: ${editing.title}`,
@@ -229,7 +400,7 @@ export default function TrainingTab({
           />
         </div>
 
-        <div className="grid sm:grid-cols-3 gap-4">
+        <div className="grid sm:grid-cols-2 gap-4">
           <div>
             <label className="block text-xs font-semibold mb-1">التصنيف (مثل: منح أوروبا)</label>
             <input
@@ -251,17 +422,69 @@ export default function TrainingTab({
               dir="ltr"
             />
           </div>
-          <div>
-            <label className="block text-xs font-semibold mb-1">رابط صورة الغلاف (اختياري)</label>
-            <input
-              type="url"
-              value={editing.coverImage || ''}
-              onChange={(e) => setEditing({ ...editing, coverImage: e.target.value })}
-              placeholder="تُجلب تلقائياً من أول فيديو إن تُركت فارغة"
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/5 text-sm"
-              dir="ltr"
-            />
+        </div>
+
+        {/* Cover Image Upload */}
+        <div className="p-4 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <label className="block text-xs font-bold text-slate-800 dark:text-slate-100">
+                صورة غلاف البرنامج (اختياري)
+              </label>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                ارفع صورة غلاف للبرنامج (PNG / JPG / WEBP حتى 3.2 ميجابايت)، أو تُجلب تلقائياً من أول فيديو إن تُركت فارغة.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#1a3a6e] hover:bg-[#142d57] text-white text-xs font-bold cursor-pointer transition">
+                <Upload className="w-3.5 h-3.5" />
+                <span>
+                  {uploadingKey === 'cover'
+                    ? 'جاري الرفع...'
+                    : editing.coverImage
+                      ? 'تغيير صورة الغلاف'
+                      : 'رفع صورة الغلاف'}
+                </span>
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
+                  onChange={handleCoverUpload}
+                  disabled={uploadingKey === 'cover'}
+                  className="hidden"
+                />
+              </label>
+              {editing.coverImage && (
+                <button
+                  type="button"
+                  onClick={() => setEditing({ ...editing, coverImage: '' })}
+                  className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 text-xs font-semibold hover:bg-rose-500/20 transition"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  إزالة
+                </button>
+              )}
+            </div>
           </div>
+
+          {editing.coverImage ? (
+            <div className="flex items-center gap-3">
+              <div className="w-40 aspect-video rounded-xl overflow-hidden border border-slate-200 dark:border-white/10 bg-slate-900 shrink-0">
+                <img
+                  src={editing.coverImage}
+                  alt="معاينة صورة الغلاف"
+                  className="w-full h-full object-cover"
+                />
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 break-all" dir="ltr">
+                {editing.coverImage}
+              </p>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 text-xs text-slate-400">
+              <ImageIcon className="w-4 h-4" />
+              <span>لا توجد صورة غلاف مرفوعة حالياً</span>
+            </div>
+          )}
         </div>
         </>
         )}
@@ -343,7 +566,7 @@ export default function TrainingTab({
                 <input
                   type="url"
                   value={item.url}
-                  placeholder="https://youtube.com/watch?v=..."
+                  placeholder={item.upcoming ? 'رابط البث في يوتيوب (يجلب الثمنيل تلقائياً)' : 'https://youtube.com/watch?v=...'}
                   onChange={(e) => {
                     const next = [...(editing.items || [])];
                     next[idx] = { ...item, url: e.target.value };
@@ -365,9 +588,249 @@ export default function TrainingTab({
                   <Trash2 className="w-4 h-4" />
                 </button>
               </div>
+
+              <div className="flex flex-wrap items-center gap-3 pt-1 border-t border-slate-200/60 dark:border-white/5">
+                <label className="inline-flex items-center gap-2 text-xs font-semibold text-amber-700 dark:text-amber-400 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(item.upcoming)}
+                    onChange={(e) => {
+                      const next = [...(editing.items || [])];
+                      next[idx] = { ...item, upcoming: e.target.checked };
+                      setEditing({ ...editing, items: next });
+                    }}
+                    className="w-4 h-4 accent-amber-500"
+                  />
+                  <span>قريباً (لم ينزل بعد)</span>
+                </label>
+
+                {item.upcoming && (
+                  <input
+                    type="text"
+                    value={item.scheduledDate || ''}
+                    placeholder="موعد النزول (اختياري، مثال: بعد شهر أو 15 يناير)"
+                    onChange={(e) => {
+                      const next = [...(editing.items || [])];
+                      next[idx] = { ...item, scheduledDate: e.target.value };
+                      setEditing({ ...editing, items: next });
+                    }}
+                    className="flex-1 min-w-[200px] px-2.5 py-1 rounded-lg border border-amber-300/70 dark:border-amber-500/30 bg-white dark:bg-[#0f172a] text-xs"
+                  />
+                )}
+              </div>
             </div>
           ))}
         </div>
+        )}
+
+        {/* Training-only Credits: Team, Partnerships, Participants */}
+        {(isNew || canEditBasic) && (
+          <div className="space-y-5 pt-2 border-t border-slate-100 dark:border-white/10">
+            {(
+              [
+                {
+                  key: 'team' as const,
+                  title: 'فريق العمل',
+                  subtitle: 'أضف أعضاء فريق العمل مع صورهم وروابط قنواتهم أو حساباتهم (اختياري).',
+                  addLabel: '+ إضافة عضو',
+                  namePlaceholder: 'اسم العضو',
+                  rolePlaceholder: 'الدور / المهمة (اختياري)',
+                  urlPlaceholder: 'رابط القناة أو الحساب (اختياري) https://...',
+                  btnClass: 'bg-[#1a3a6e] text-white',
+                  Icon: Users,
+                },
+                {
+                  key: 'partnerships' as const,
+                  title: 'الشراكات',
+                  subtitle: 'أضف الشركاء أو الاتحادات أو الجهات مع شعاراتهم وروابط قنواتهم أو مواقعهم (اختياري).',
+                  addLabel: '+ إضافة شريك / اتحاد',
+                  namePlaceholder: 'اسم الشريك أو الاتحاد أو الجهة',
+                  rolePlaceholder: 'نوع الشراكة (اختياري)',
+                  urlPlaceholder: 'رابط قناة أو موقع الشريك (اختياري) https://...',
+                  btnClass: 'bg-[#ff4500] text-white',
+                  Icon: Handshake,
+                },
+                {
+                  key: 'participants' as const,
+                  title: 'المساهمون',
+                  subtitle: 'أضف المساهمين في نشر ودعم البرنامج التدريبي (قنوات، مبادرات، أفراد) مع صورهم وروابط قنواتهم أو حساباتهم (اختياري).',
+                  addLabel: '+ إضافة مساهم',
+                  namePlaceholder: 'اسم المساهم أو القناة / المبادرة',
+                  rolePlaceholder: 'نوع المساهمة (اختياري، مثال: مساهم في النشر)',
+                  urlPlaceholder: 'رابط القناة أو الحساب (اختياري) https://...',
+                  btnClass: 'bg-emerald-600 text-white',
+                  Icon: UserCheck,
+                },
+              ]
+            ).map((section) => {
+              const SectionIcon = section.Icon;
+              const list = editing[section.key] || [];
+              return (
+                <div
+                  key={section.key}
+                  className="p-4 rounded-2xl bg-slate-50/70 dark:bg-white/[0.03] border border-slate-200/80 dark:border-white/10 space-y-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h4 className="font-bold text-sm flex items-center gap-2 text-slate-900 dark:text-white">
+                        <SectionIcon className="w-4 h-4 text-[#ff4500]" />
+                        <span>
+                          {section.title} ({list.length})
+                        </span>
+                      </h4>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                        {section.subtitle}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditing({
+                          ...editing,
+                          [section.key]: [
+                            ...list,
+                            {
+                              id: `${section.key}-${Date.now()}`,
+                              name: '',
+                              role: '',
+                              image: '',
+                              url: '',
+                            },
+                          ],
+                        })
+                      }
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${section.btnClass}`}
+                    >
+                      {section.addLabel}
+                    </button>
+                  </div>
+
+                  {list.length === 0 ? (
+                    <p className="text-xs text-slate-400 py-1">
+                      لا توجد عناصر مضافة في قسم {section.title} بعد.
+                    </p>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {list.map((entry, idx) => {
+                        const uploadId = `${section.key}-${entry.id}`;
+                        const isUploadingThis = uploadingKey === uploadId;
+                        return (
+                          <div
+                            key={entry.id || idx}
+                            className="p-3 rounded-xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 flex flex-col sm:flex-row sm:items-center gap-3"
+                          >
+                            {/* Image preview & upload */}
+                            <div className="flex items-center gap-2.5 shrink-0">
+                              <div className="w-14 h-14 rounded-xl overflow-hidden bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 flex items-center justify-center shrink-0">
+                                {entry.image ? (
+                                  <img
+                                    src={entry.image}
+                                    alt={entry.name || section.title}
+                                    className="w-full h-full object-cover"
+                                  />
+                                ) : (
+                                  <ImageIcon className="w-5 h-5 text-slate-400" />
+                                )}
+                              </div>
+                              <div className="flex flex-col gap-1">
+                                <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/15 text-[11px] font-semibold cursor-pointer transition">
+                                  <Upload className="w-3 h-3" />
+                                  <span>
+                                    {isUploadingThis
+                                      ? 'جاري الرفع...'
+                                      : entry.image
+                                        ? 'تغيير الصورة'
+                                        : 'رفع صورة'}
+                                  </span>
+                                  <input
+                                    type="file"
+                                    accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
+                                    onChange={(e) =>
+                                      handleCreditImageUpload(section.key, idx, entry.id, e)
+                                    }
+                                    disabled={isUploadingThis}
+                                    className="hidden"
+                                  />
+                                </label>
+                                {entry.image && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const next = [...list];
+                                      next[idx] = { ...entry, image: '' };
+                                      setEditing({ ...editing, [section.key]: next });
+                                    }}
+                                    className="text-[11px] text-rose-500 hover:underline text-right"
+                                  >
+                                    حذف الصورة
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Text fields */}
+                            <div className="flex-1 grid sm:grid-cols-3 gap-2">
+                              <input
+                                type="text"
+                                value={entry.name}
+                                placeholder={section.namePlaceholder}
+                                onChange={(e) => {
+                                  const next = [...list];
+                                  next[idx] = { ...entry, name: e.target.value };
+                                  setEditing({ ...editing, [section.key]: next });
+                                }}
+                                className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-xs font-semibold"
+                              />
+                              <input
+                                type="text"
+                                value={entry.role || ''}
+                                placeholder={section.rolePlaceholder}
+                                onChange={(e) => {
+                                  const next = [...list];
+                                  next[idx] = { ...entry, role: e.target.value };
+                                  setEditing({ ...editing, [section.key]: next });
+                                }}
+                                className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-xs"
+                              />
+                              <div className="relative">
+                                <Link2 className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                                <input
+                                  type="url"
+                                  value={entry.url || ''}
+                                  placeholder={section.urlPlaceholder}
+                                  onChange={(e) => {
+                                    const next = [...list];
+                                    next[idx] = { ...entry, url: e.target.value };
+                                    setEditing({ ...editing, [section.key]: next });
+                                  }}
+                                  className="w-full pl-8 pr-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-xs"
+                                  dir="ltr"
+                                />
+                              </div>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setEditing({
+                                  ...editing,
+                                  [section.key]: list.filter((_, i) => i !== idx),
+                                })
+                              }
+                              className="p-1.5 text-rose-500 hover:bg-rose-500/10 rounded-lg self-end sm:self-center shrink-0"
+                              title="حذف"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         )}
 
         {/* Modules inside program */}
@@ -622,11 +1085,39 @@ export default function TrainingTab({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-xs text-slate-500 dark:text-slate-400">
-          أنشئ برامج تدريبية وأضف بداخلها وحدات وأقساماً واختبارات تقييمية تظهر تلقائياً في الموقع.
-        </p>
-        {canCreate && (
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setSubTab('programs')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition ${
+              subTab === 'programs'
+                ? 'bg-[#1a3a6e] text-white shadow-sm'
+                : 'bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200'
+            }`}
+          >
+            البرامج التدريبية ({programs.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('contributors')}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition ${
+              subTab === 'contributors'
+                ? 'bg-emerald-600 text-white shadow-sm'
+                : 'bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200'
+            }`}
+          >
+            <Bell className="w-3.5 h-3.5" />
+            <span>طلبات المساهمين ({contributorRequests.length})</span>
+            {pendingContributorsCount > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full bg-[#ff4500] text-white text-[10px] font-black">
+                {pendingContributorsCount} جديد
+              </span>
+            )}
+          </button>
+        </div>
+
+        {subTab === 'programs' && canCreate && (
           <button
             type="button"
             onClick={() => {
@@ -641,6 +1132,9 @@ export default function TrainingTab({
                 playlistUrl: '',
                 coverImage: '',
                 items: [],
+                team: [],
+                partnerships: [],
+                participants: [],
                 modules: [],
                 questions: [],
               });
@@ -652,8 +1146,181 @@ export default function TrainingTab({
             برنامج تدريبي جديد
           </button>
         )}
+
+        {subTab === 'contributors' && onRefreshContributors && (
+          <button
+            type="button"
+            onClick={onRefreshContributors}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 dark:bg-white/10 text-xs font-semibold"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            تحديث الطلبات
+          </button>
+        )}
       </div>
 
+      {subTab === 'contributors' ? (
+        <div className="space-y-3">
+          {contributorRequests.length === 0 ? (
+            <div className="p-8 text-center rounded-2xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 text-sm text-slate-500">
+              لا توجد طلبات مساهمين واردة حالياً. أي شخص يرسل عبر زر «أصبح مساهم» داخل أي برنامج تدريبي سيظهر هنا فوراً.
+            </div>
+          ) : (
+            contributorRequests.map((reqItem) => {
+              const logoMatch = reqItem.details?.match(/صورة الشعار:\s*(\/uploads\/\S+|https?:\/\/\S+)/);
+              const proofMatch = reqItem.details?.match(/إثبات المساهمة:\s*(\/uploads\/\S+|https?:\/\/\S+)/);
+              const cleanDesc = (reqItem.details || '')
+                .replace(/صورة الشعار:\s*[^\n]+/g, '')
+                .replace(/إثبات المساهمة:\s*[^\n]+/g, '')
+                .trim();
+              const defaultProgramId =
+                selectedProgramMap[reqItem.id] ||
+                programs.find((p) => p.title.trim() === (reqItem.category || '').trim())?.id ||
+                programs[0]?.id ||
+                '';
+
+              return (
+                <div
+                  key={reqItem.id}
+                  className="p-4 rounded-2xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 space-y-3"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-bold text-sm text-slate-900 dark:text-white">
+                          {reqItem.name || 'مساهم'}
+                        </span>
+                        {reqItem.category && (
+                          <span className="text-[11px] px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 font-semibold">
+                            البرنامج: {reqItem.category}
+                          </span>
+                        )}
+                        <span
+                          className={`text-[11px] px-2 py-0.5 rounded-full font-bold ${
+                            reqItem.status === 'pending'
+                              ? 'bg-amber-500/15 text-amber-700 dark:text-amber-400'
+                              : reqItem.status === 'converted' || reqItem.status === 'approved'
+                                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                                : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+                          }`}
+                        >
+                          {reqItem.status === 'pending'
+                            ? 'جديد — بانتظار المراجعة'
+                            : reqItem.status === 'converted'
+                              ? 'تمت إضافته للبرنامج ✓'
+                              : reqItem.status === 'rejected'
+                                ? 'مرفوض'
+                                : reqItem.status}
+                        </span>
+                      </div>
+                      {reqItem.link && (
+                        <a
+                          href={reqItem.link}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-xs text-sky-600 dark:text-sky-400 hover:underline"
+                          dir="ltr"
+                        >
+                          <span>{reqItem.link}</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      )}
+                    </div>
+                  </div>
+
+                  {cleanDesc && (
+                    <p className="text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-white/5 p-3 rounded-xl whitespace-pre-line">
+                      {cleanDesc}
+                    </p>
+                  )}
+
+                  {(logoMatch?.[1] || proofMatch?.[1]) && (
+                    <div className="flex flex-wrap gap-3">
+                      {logoMatch?.[1] && (
+                        <a
+                          href={logoMatch[1]}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex items-center gap-2 p-2 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 hover:border-[#ff4500] transition"
+                        >
+                          <img
+                            src={logoMatch[1]}
+                            alt="شعار المساهم"
+                            className="w-12 h-12 rounded-full object-cover border border-slate-200 dark:border-white/10"
+                          />
+                          <span className="text-xs font-bold text-[#1a3a6e] dark:text-sky-300">
+                            صورة الشعار ↗
+                          </span>
+                        </a>
+                      )}
+                      {proofMatch?.[1] && (
+                        <a
+                          href={proofMatch[1]}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex items-center gap-2 p-2 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 hover:border-emerald-500 transition"
+                        >
+                          <img
+                            src={proofMatch[1]}
+                            alt="لقطة شاشة الإثبات"
+                            className="w-16 h-12 rounded-lg object-cover border border-slate-200 dark:border-white/10"
+                          />
+                          <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                            لقطة شاشة الإثبات ↗
+                          </span>
+                        </a>
+                      )}
+                    </div>
+                  )}
+
+                  {reqItem.status !== 'converted' && canEditBasic && programs.length > 0 && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-white/10">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-xs text-slate-500">إضافة إلى:</span>
+                        <select
+                          value={defaultProgramId}
+                          onChange={(e) =>
+                            setSelectedProgramMap((prev) => ({
+                              ...prev,
+                              [reqItem.id]: e.target.value,
+                            }))
+                          }
+                          className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-xs font-semibold"
+                        >
+                          {programs.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.title}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={() => approveContributorRequest(reqItem)}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold disabled:opacity-50"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          اعتماد وإضافة للبرنامج
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => rejectContributorRequest(reqItem)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 text-xs font-bold hover:bg-rose-500/20"
+                        >
+                          <XCircle className="w-3.5 h-3.5" />
+                          رفض
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
+      ) : (
       <div className="grid gap-3">
         {programs.map((p) => (
           <div
@@ -664,7 +1331,7 @@ export default function TrainingTab({
               <div className="flex items-center gap-2 flex-wrap">
                 <h4 className="font-bold text-slate-900 dark:text-white">{p.title}</h4>
                 <span className="text-[11px] px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
-                  {p.items?.length || 0} فيديو/بث · {p.modules?.length || 0} وحدات · {p.questions?.length || 0} أسئلة
+                  {p.items?.length || 0} حلقات · {p.team?.length || 0} فريق · {p.partnerships?.length || 0} شراكات · {p.participants?.length || 0} مساهمون
                 </span>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400">{p.subtitle || p.description}</p>
@@ -703,6 +1370,7 @@ export default function TrainingTab({
           </div>
         ))}
       </div>
+      )}
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import fs from 'fs/promises';
 import path from 'path';
 import {
@@ -135,6 +136,111 @@ export async function POST(req: NextRequest) {
       } catch (err) {
         return NextResponse.json(
           { error: `فشل حفظ الملف محلياً: ${(err as Error).message}` },
+          { status: 500 }
+        );
+      }
+    }
+
+    return NextResponse.json({ error: 'GITHUB_TOKEN غير مضبوط على السيرفر' }, { status: 500 });
+  }
+
+  // Upload an image for training programs (cover, team, partnerships, participants) into public/uploads/training/
+  if (action === 'upload-training-image') {
+    const canUploadTraining = hasAnyPermission(session, [
+      'training.create',
+      'training.edit',
+      'training.manage_media',
+    ]);
+    if (!canUploadTraining) {
+      return NextResponse.json({ error: 'ليس لديك صلاحية لرفع صور البرامج التدريبية' }, { status: 403 });
+    }
+    const rawName = path.basename(String(body.fileName || '')).trim();
+    const contentBase64 = String(body.contentBase64 || '').replace(/^data:[^;]+;base64,/, '').trim();
+    if (!rawName || !contentBase64) {
+      return NextResponse.json({ error: 'يرجى اختيار صورة صالحة' }, { status: 400 });
+    }
+
+    const ext = path.extname(rawName).toLowerCase();
+    const allowedExts = ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.avif'];
+    if (!allowedExts.includes(ext)) {
+      return NextResponse.json(
+        { error: 'صيغة الصورة غير مدعومة (المسموح: PNG, JPG, JPEG, WEBP, GIF, AVIF)' },
+        { status: 400 }
+      );
+    }
+
+    const baseWithoutExt =
+      path
+        .basename(rawName, ext)
+        .replace(/[^\w-]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 48) || 'image';
+    const safeName = `${Date.now()}-${baseWithoutExt}${ext}`;
+    const repoPath = `public/uploads/training/${safeName}`;
+    const publicUrl = `/uploads/training/${safeName}`;
+    const githubToken = process.env.GITHUB_TOKEN || '';
+
+    if (githubToken) {
+      const ghUrl = `https://api.github.com/repos/${OWNER}/${REPO}/contents/${encodeURIComponent(repoPath).replace(/%2F/g, '/')}`;
+      let existingSha: string | undefined;
+      const checkRes = await fetch(ghUrl, {
+        headers: { Authorization: `token ${githubToken}`, 'Cache-Control': 'no-cache' },
+      });
+      if (checkRes.ok) {
+        const existing = (await checkRes.json()) as { sha?: string };
+        existingSha = existing.sha;
+      }
+
+      const ghRes = await fetch(ghUrl, {
+        method: 'PUT',
+        headers: {
+          Authorization: `token ${githubToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          message: `Upload training image: ${safeName} (${session.email})`,
+          content: contentBase64,
+          ...(existingSha ? { sha: existingSha } : {}),
+        }),
+      });
+
+      if (!ghRes.ok) {
+        const err = (await ghRes.json().catch(() => ({}))) as { message?: string };
+        return NextResponse.json({ error: err.message || 'فشل رفع الصورة على GitHub' }, { status: 502 });
+      }
+
+      if (process.env.NODE_ENV === 'development') {
+        try {
+          const absPath = path.resolve(/*turbopackIgnore: true*/ process.cwd(), repoPath);
+          await fs.mkdir(path.dirname(absPath), { recursive: true });
+          await fs.writeFile(absPath, Buffer.from(contentBase64, 'base64'));
+        } catch {
+          // Ignore local mirror write errors
+        }
+      }
+
+      return NextResponse.json({
+        ok: true,
+        source: 'github',
+        filePath: publicUrl,
+        fileName: rawName,
+      });
+    }
+
+    if (process.env.NODE_ENV === 'development' || !githubToken) {
+      try {
+        const absPath = path.resolve(/*turbopackIgnore: true*/ process.cwd(), repoPath);
+        await fs.mkdir(path.dirname(absPath), { recursive: true });
+        await fs.writeFile(absPath, Buffer.from(contentBase64, 'base64'));
+        return NextResponse.json({
+          ok: true,
+          source: 'local',
+          filePath: publicUrl,
+          fileName: rawName,
+        });
+      } catch (err) {
+        return NextResponse.json(
+          { error: `فشل حفظ الصورة محلياً: ${(err as Error).message}` },
           { status: 500 }
         );
       }
@@ -299,6 +405,19 @@ export async function POST(req: NextRequest) {
         );
       }
       const saved = (await ghRes.json()) as { content?: { sha?: string } };
+      if (process.env.NODE_ENV === 'development') {
+        try {
+          const absPath = path.resolve(/*turbopackIgnore: true*/ process.cwd(), target.path);
+          await fs.mkdir(path.dirname(absPath), { recursive: true });
+          await fs.writeFile(absPath, formatted, 'utf-8');
+        } catch {
+          // Ignore local mirror write errors
+        }
+      }
+      if (fileKey === 'training') {
+        revalidatePath('/training');
+        revalidatePath('/training/[id]', 'page');
+      }
       return NextResponse.json({
         ok: true,
         source: 'github',
@@ -312,6 +431,10 @@ export async function POST(req: NextRequest) {
         const absPath = path.resolve(/*turbopackIgnore: true*/ process.cwd(), target.path);
         await fs.mkdir(path.dirname(absPath), { recursive: true });
         await fs.writeFile(absPath, formatted, 'utf-8');
+        if (fileKey === 'training') {
+          revalidatePath('/training');
+          revalidatePath('/training/[id]', 'page');
+        }
         return NextResponse.json({ ok: true, source: 'local', newSha: 'local-dev' });
       } catch (err) {
         return NextResponse.json(

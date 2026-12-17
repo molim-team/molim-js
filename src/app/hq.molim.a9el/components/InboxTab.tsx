@@ -88,6 +88,7 @@ export default function InboxTab({
               { value: 'major', label: 'اقتراح تخصص' },
               { value: 'workshop', label: 'بث أو ورشة' },
               { value: 'story', label: 'شارك قصتك' },
+              { value: 'training_contributor', label: 'مساهم في برنامج تدريبي' },
               { value: 'general', label: 'اقتراح منحة / فكرة' },
             ]}
             className="min-w-[165px]"
@@ -184,6 +185,50 @@ export default function InboxTab({
                   </span>
                 )}
               </div>
+
+              {item.type === 'training_contributor' && (() => {
+                const logoMatch = item.details?.match(/صورة الشعار:\s*(\/uploads\/\S+|https?:\/\/\S+)/);
+                const proofMatch = item.details?.match(/إثبات المساهمة:\s*(\/uploads\/\S+|https?:\/\/\S+)/);
+                if (!logoMatch && !proofMatch) return null;
+                return (
+                  <div className="flex flex-wrap gap-3">
+                    {logoMatch?.[1] && (
+                      <a
+                        href={logoMatch[1]}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center gap-2 p-2 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 hover:border-[#ff4500] transition"
+                      >
+                        <img
+                          src={logoMatch[1]}
+                          alt="شعار المساهم"
+                          className="w-12 h-12 rounded-full object-cover border border-slate-200 dark:border-white/10"
+                        />
+                        <span className="text-xs font-bold text-[#1a3a6e] dark:text-sky-300">
+                          صورة الشعار ↗
+                        </span>
+                      </a>
+                    )}
+                    {proofMatch?.[1] && (
+                      <a
+                        href={proofMatch[1]}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center gap-2 p-2 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 hover:border-[#ff4500] transition"
+                      >
+                        <img
+                          src={proofMatch[1]}
+                          alt="إثبات المساهمة"
+                          className="w-16 h-12 rounded-lg object-cover border border-slate-200 dark:border-white/10"
+                        />
+                        <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                          لقطة شاشة الإثبات ↗
+                        </span>
+                      </a>
+                    )}
+                  </div>
+                );
+              })()}
 
               {item.type === 'story' && (
                 <div className="flex flex-wrap gap-2 text-xs">

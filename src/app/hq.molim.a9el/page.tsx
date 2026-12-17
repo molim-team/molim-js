@@ -708,6 +708,12 @@ export default function MasterHQPage() {
             permissions={user.permissions}
             data={training.data}
             sha={training.sha}
+            contributorRequests={contributions.filter((c) => c.type === 'training_contributor')}
+            onRefreshContributors={() =>
+              masterFetch('/api/master-admin/inbox', token, { action: 'list-contributions' })
+                .then((r) => setContributions(r.items || []))
+                .catch(() => {})
+            }
             onUpdated={(data, newSha) => setTraining({ data, sha: newSha })}
             onNotify={showToast}
           />

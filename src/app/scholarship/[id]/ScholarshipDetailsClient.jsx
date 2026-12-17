@@ -39,6 +39,7 @@ import {
   isClosingSoon,
   formatDaysLeft,
 } from '@/lib/scholarshipUtils';
+import { shareScholarshipItem } from '@/lib/scholarshipShare';
 
 function CountryFlag({ flag, country }) {
   if (flag && (flag.startsWith('http') || flag.includes('/'))) {
@@ -75,23 +76,10 @@ export default function ScholarshipDetailsClient({ scholarship: s, related = [] 
   };
 
   const handleShare = async () => {
-    const cleanUrl = `${window.location.origin}/scholarship/${s.id}`;
-    const text = `🎓 ${s.name}\n🌍 الدولة: ${s.country || 'دولية'}\n⏰ آخر موعد: ${s.deadline || 'غير محدد'}\n\n🔗 ${cleanUrl}\nعبر منصة مُلم`;
-
-    try {
-      if (navigator.share) {
-        await navigator.share({
-          title: `مُلم | ${s.name}`,
-          text,
-          url: cleanUrl,
-        });
-      } else {
-        await navigator.clipboard.writeText(cleanUrl);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2500);
-      }
-    } catch {
-      // المستخدم ألغى المشاركة
+    const result = await shareScholarshipItem(s);
+    if (result.ok && result.method === 'copy') {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
     }
   };
 
@@ -192,7 +180,7 @@ export default function ScholarshipDetailsClient({ scholarship: s, related = [] 
 
               <button type="button" onClick={handleShare} className="scd-btn-secondary">
                 {copied ? <Check size={16} /> : <Share2 size={16} />}
-                <span>{copied ? 'تم نسخ الرابط!' : 'مشاركة المنحة'}</span>
+                <span>{copied ? 'تم نسخ تفاصيل المنحة!' : 'مشاركة المنحة'}</span>
               </button>
             </div>
           </div>
