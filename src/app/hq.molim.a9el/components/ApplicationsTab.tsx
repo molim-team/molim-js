@@ -2,14 +2,19 @@
 
 import React, { useMemo, useState } from 'react';
 import {
+  ArrowLeft,
   Award,
   Briefcase,
   CheckCircle2,
   Clock,
   Download,
   ExternalLink,
+  Globe,
+  Layers,
   Mail,
+  MapPin,
   MessageCircle,
+  Phone,
   RefreshCw,
   Search,
   Send,
@@ -83,26 +88,48 @@ interface ApplicationsTabProps {
   onNotify: (msg: string, type?: 'success' | 'error') => void;
 }
 
+const VOLUNTEER_DEPARTMENTS = [
+  'التصميم',
+  'المونتاج',
+  'تقنية المعلومات IT',
+  'التسويق',
+  'البحث عن المنح',
+  'الكتابة والتحرير',
+  'الدعم',
+  'إدارة المجموعات',
+  'البثوث والورش',
+  'العلاقات العامة',
+  'إدارة المهام',
+  'الموارد البشرية HR',
+];
+
+const AMBASSADOR_TRACKS = [
+  'سفير مدرسي وجامعي',
+  'سفير مجتمعي ومحلي',
+  'سفير فعاليات وورش',
+  'سفير رقمي وإعلامي',
+];
+
 const STATUS_META: Record<string, { label: string; cls: string }> = {
   pending: {
     label: 'جديد',
-    cls: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
+    cls: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30',
   },
   accepted: {
     label: 'مقبول',
-    cls: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
+    cls: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30',
   },
   interview: {
     label: 'مقابلة',
-    cls: 'bg-sky-500/15 text-sky-700 dark:text-sky-300',
+    cls: 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30',
   },
   reviewed: {
     label: 'تمت المراجعة',
-    cls: 'bg-slate-500/15 text-slate-700 dark:text-slate-300',
+    cls: 'bg-slate-500/15 text-slate-700 dark:text-slate-300 border border-slate-500/20',
   },
   rejected: {
     label: 'مرفوض',
-    cls: 'bg-rose-500/15 text-rose-700 dark:text-rose-300',
+    cls: 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30',
   },
 };
 
@@ -146,6 +173,12 @@ export default function ApplicationsTab({
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+
+  const selectedItem = useMemo(
+    () => (selectedId ? items.find((i) => i.id === selectedId) || null : null),
+    [items, selectedId]
+  );
 
   // Email modal state
   const [emailTarget, setEmailTarget] = useState<ApplicantRecord | null>(null);
@@ -157,13 +190,24 @@ export default function ApplicationsTab({
   });
   const [sendingEmail, setSendingEmail] = useState(false);
 
-  const categories = useMemo(() => {
-    const set = new Set<string>();
+  // Full list of predefined departments / tracks + any extra ones from DB
+  const allCategories = useMemo(() => {
+    const base = isAmb ? [...AMBASSADOR_TRACKS] : [...VOLUNTEER_DEPARTMENTS];
+    const set = new Set<string>(base);
     items.forEach((item) => {
-      const cat = isAmbassador(item) ? item.representation_track : item.department;
-      if (cat && cat.trim()) set.add(cat.trim());
+      const cat = (isAmbassador(item) ? item.representation_track : item.department) || '';
+      if (cat.trim()) set.add(cat.trim());
     });
     return Array.from(set);
+  }, [items, isAmb]);
+
+  const categoryCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    items.forEach((item) => {
+      const cat = ((isAmbassador(item) ? item.representation_track : item.department) || '').trim();
+      if (cat) counts[cat] = (counts[cat] || 0) + 1;
+    });
+    return counts;
   }, [items]);
 
   const stats = useMemo(() => {
@@ -234,6 +278,7 @@ export default function ApplicationsTab({
         id: item.id,
       });
       onNotify('تم حذف الطلب بنجاح', 'success');
+      if (selectedId === item.id) setSelectedId(null);
       onRefresh();
     } catch (err) {
       onNotify((err as Error).message, 'error');
@@ -391,7 +436,7 @@ export default function ApplicationsTab({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {tableMissing && (
         <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-700/50 text-xs text-amber-900 dark:text-amber-200">
           جدول{' '}
@@ -405,32 +450,32 @@ export default function ApplicationsTab({
 
       {/* Summary Stats */}
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-        <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10">
-          <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">إجمالي الطلبات</p>
-          <p className="text-xl font-black text-[#1a3a6e] dark:text-white mt-0.5">{stats.total}</p>
+        <div className="p-4 rounded-2xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10">
+          <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">إجمالي الطلبات</p>
+          <p className="text-2xl font-black text-[#1a3a6e] dark:text-white mt-1">{stats.total}</p>
         </div>
-        <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10">
-          <p className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">طلبات جديدة</p>
-          <p className="text-xl font-black text-amber-600 dark:text-amber-400 mt-0.5">{stats.pending}</p>
+        <div className="p-4 rounded-2xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10">
+          <p className="text-xs font-semibold text-amber-600 dark:text-amber-400">طلبات جديدة</p>
+          <p className="text-2xl font-black text-amber-600 dark:text-amber-400 mt-1">{stats.pending}</p>
         </div>
-        <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10">
-          <p className="text-[11px] font-semibold text-sky-600 dark:text-sky-400">عنده خبرة</p>
-          <p className="text-xl font-black text-sky-600 dark:text-sky-400 mt-0.5">{stats.experienced}</p>
+        <div className="p-4 rounded-2xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10">
+          <p className="text-xs font-semibold text-sky-600 dark:text-sky-400">عنده خبرة</p>
+          <p className="text-2xl font-black text-sky-600 dark:text-sky-400 mt-1">{stats.experienced}</p>
         </div>
-        <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10">
-          <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">بدون خبرة</p>
-          <p className="text-xl font-black text-slate-700 dark:text-slate-200 mt-0.5">{stats.noExperience}</p>
+        <div className="p-4 rounded-2xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10">
+          <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">بدون خبرة</p>
+          <p className="text-2xl font-black text-slate-700 dark:text-slate-200 mt-1">{stats.noExperience}</p>
         </div>
-        <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10">
-          <p className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">مقبولون</p>
-          <p className="text-xl font-black text-emerald-600 dark:text-emerald-400 mt-0.5">{stats.accepted}</p>
+        <div className="p-4 rounded-2xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10">
+          <p className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">مقبولون</p>
+          <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1">{stats.accepted}</p>
         </div>
       </div>
 
-      {/* Filters Bar */}
-      <div className="p-4 rounded-2xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 space-y-3">
+      {/* Filters & Classifications */}
+      <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 space-y-4">
+        {/* Row 1: Status + Actions */}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          {/* Status Pills */}
           <div className="flex flex-wrap items-center gap-1.5">
             {[
               { id: 'all', label: `الكل (${items.length})` },
@@ -459,7 +504,7 @@ export default function ApplicationsTab({
             <button
               type="button"
               onClick={onRefresh}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-white/10 text-xs font-semibold"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-white/10 text-xs font-semibold hover:bg-slate-200 dark:hover:bg-white/15 transition"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               تحديث
@@ -477,9 +522,8 @@ export default function ApplicationsTab({
           </div>
         </div>
 
-        {/* Experience + Category + Search */}
-        <div className="grid sm:grid-cols-3 gap-2.5">
-          {/* Experience Classification */}
+        {/* Row 2: Experience + Search */}
+        <div className="grid sm:grid-cols-2 gap-3">
           <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-white/5 p-1 rounded-xl border border-slate-200 dark:border-white/10">
             {[
               { id: 'all' as const, label: 'كل الخبرات' },
@@ -490,7 +534,7 @@ export default function ApplicationsTab({
                 key={e.id}
                 type="button"
                 onClick={() => setExpFilter(e.id)}
-                className={`flex-1 py-1.5 px-2 rounded-lg text-[11px] font-bold transition ${
+                className={`flex-1 py-2 px-2 rounded-lg text-xs font-bold transition ${
                   expFilter === e.id
                     ? 'bg-[#ff4500] text-white shadow-sm'
                     : 'text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-white/10'
@@ -501,17 +545,6 @@ export default function ApplicationsTab({
             ))}
           </div>
 
-          {/* Track / Department Classification */}
-          <CustomSelect
-            value={categoryFilter}
-            onChange={(val) => setCategoryFilter(val)}
-            options={[
-              { value: 'all', label: isAmb ? 'كل مسارات السفارة' : 'كل الأقسام والمجالات' },
-              ...categories.map((c) => ({ value: c, label: c })),
-            ]}
-          />
-
-          {/* Search */}
           <div className="relative">
             <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
@@ -519,13 +552,54 @@ export default function ApplicationsTab({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="بحث بالاسم، البريد، التليجرام، الدولة..."
-              className="w-full pr-9 pl-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-xs"
+              className="w-full pr-9 pl-3 py-2.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-xs"
             />
+          </div>
+        </div>
+
+        {/* Row 3: ALL Departments / Tracks as Clear Clickable Tabs */}
+        <div className="pt-2 border-t border-slate-100 dark:border-white/10 space-y-2">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-600 dark:text-slate-300">
+            <Layers className="w-3.5 h-3.5 text-[#ff4500]" />
+            <span>{isAmb ? 'تقسيم مسارات السفراء:' : 'تقسيم أقسام التطوع:'}</span>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() => setCategoryFilter('all')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
+                categoryFilter === 'all'
+                  ? 'bg-[#1a3a6e] text-white shadow-sm'
+                  : 'bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-white/10'
+              }`}
+            >
+              الكل ({items.length})
+            </button>
+            {allCategories.map((cat) => {
+              const count = categoryCounts[cat] || 0;
+              const active = categoryFilter === cat;
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setCategoryFilter(cat)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
+                    active
+                      ? 'bg-[#ff4500] text-white shadow-sm'
+                      : count > 0
+                        ? 'bg-slate-100 dark:bg-white/10 text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-white/15'
+                        : 'bg-slate-50 dark:bg-white/5 text-slate-400 dark:text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10'
+                  }`}
+                >
+                  {cat} ({count})
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>
 
-      {/* Applicants List */}
+      {/* Applicants Compact Cards Grid */}
       {filtered.length === 0 ? (
         <div className="p-10 rounded-2xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 text-center space-y-2">
           <Users className="w-8 h-8 text-slate-400 mx-auto" />
@@ -533,230 +607,390 @@ export default function ApplicationsTab({
             لا توجد طلبات مطابقة للتصنيف المحدد
           </p>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            جرّب تغيير فلتر الحالة أو الخبرة أو مسح نص البحث.
+            جرّب اختيار «الكل» في الأقسام أو تغيير فلتر الحالة أو الخبرة.
           </p>
         </div>
       ) : (
-        <div className="grid gap-3">
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
           {filtered.map((item) => {
             const st = item.status || 'pending';
             const stMeta = STATUS_META[st] || STATUS_META.pending;
             const exp = hasExperience(item);
-            const tgUser = cleanTelegramUsername(item.telegram_handle);
-            const noteVal =
-              noteDrafts[item.id] !== undefined ? noteDrafts[item.id] : item.admin_note || '';
+            const trackOrDept = isAmbassador(item) ? item.representation_track : item.department;
 
             return (
-              <div
+              <button
                 key={item.id}
-                className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 space-y-3"
+                type="button"
+                onClick={() => setSelectedId(item.id)}
+                className="group text-right p-4 rounded-2xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 hover:border-[#ff4500] hover:shadow-md transition-all flex flex-col justify-between gap-3 cursor-pointer"
               >
-                {/* Header Row */}
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h4 className="font-bold text-base text-slate-900 dark:text-white">
-                        {item.full_name}
-                      </h4>
-                      <span className={`text-[11px] px-2.5 py-0.5 rounded-full font-bold ${stMeta.cls}`}>
-                        {stMeta.label}
-                      </span>
-                      <span
-                        className={`inline-flex items-center gap-1 text-[11px] px-2.5 py-0.5 rounded-full font-bold ${
-                          exp
-                            ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
-                            : 'bg-slate-100 dark:bg-white/10 text-slate-600 dark:text-slate-300'
-                        }`}
-                      >
-                        <Briefcase className="w-3 h-3" />
-                        {exp ? 'عنده خبرة' : 'بدون خبرة'}
-                      </span>
-                      <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-[#1a3a6e]/10 dark:bg-white/10 text-[#1a3a6e] dark:text-slate-200 font-semibold">
-                        {isAmbassador(item) ? item.representation_track : item.department}
-                      </span>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
-                      <span dir="ltr">{item.email}</span>
-                      <span>•</span>
-                      <span dir="ltr">{item.phone}</span>
-                      <span>•</span>
-                      <span>
-                        {isAmbassador(item)
-                          ? `${item.nationality} — ${item.country} (${item.city})`
-                          : `${item.nationality} — مقيم في ${item.residence}`}
-                      </span>
-                      <span>•</span>
-                      <span className="inline-flex items-center gap-1">
-                        <Clock className="w-3 h-3" />
-                        {item.weekly_hours}
-                      </span>
-                    </div>
+                <div className="space-y-2.5 w-full">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className={`text-[11px] px-2.5 py-0.5 rounded-full font-bold ${stMeta.cls}`}>
+                      {stMeta.label}
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1 text-[11px] px-2.5 py-0.5 rounded-full font-bold ${
+                        exp
+                          ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/25'
+                          : 'bg-slate-100 dark:bg-white/10 text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      <Briefcase className="w-3 h-3" />
+                      {exp ? 'عنده خبرة' : 'بدون خبرة'}
+                    </span>
                   </div>
 
-                  <span className="text-[11px] text-slate-400">
-                    {new Date(item.created_at).toLocaleString('ar-SA')}
+                  <div>
+                    <h4 className="font-black text-base text-[#1a3a6e] dark:text-white group-hover:text-[#ff4500] transition-colors line-clamp-1">
+                      {item.full_name}
+                    </h4>
+                    <span className="inline-block mt-1 text-[11px] px-2.5 py-0.5 rounded-lg bg-[#1a3a6e]/10 dark:bg-white/10 text-[#1a3a6e] dark:text-slate-200 font-bold">
+                      {trackOrDept}
+                    </span>
+                  </div>
+
+                  <div className="text-xs text-slate-500 dark:text-slate-400 space-y-1">
+                    <p className="flex items-center gap-1.5 truncate">
+                      <MapPin className="w-3.5 h-3.5 shrink-0 text-slate-400" />
+                      <span className="truncate">
+                        {isAmbassador(item)
+                          ? `${item.country} (${item.city})`
+                          : `${item.nationality} — ${item.residence}`}
+                      </span>
+                    </p>
+                    <p className="flex items-center gap-1.5">
+                      <Clock className="w-3.5 h-3.5 shrink-0 text-slate-400" />
+                      <span>{item.weekly_hours}</span>
+                    </p>
+                  </div>
+                </div>
+
+                <div className="pt-2.5 border-t border-slate-100 dark:border-white/10 flex items-center justify-between text-[11px]">
+                  <span className="text-slate-400">
+                    {new Date(item.created_at).toLocaleDateString('ar-SA')}
+                  </span>
+                  <span className="inline-flex items-center gap-1 font-bold text-[#ff4500]">
+                    عرض التفاصيل
+                    <ArrowLeft className="w-3.5 h-3.5 group-hover:-translate-x-0.5 transition-transform" />
                   </span>
                 </div>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
-                {/* Details Grid */}
-                <div className="grid sm:grid-cols-2 gap-3 text-xs bg-slate-50 dark:bg-white/5 p-3.5 rounded-xl border border-slate-100 dark:border-white/5">
-                  <div className="space-y-1.5">
-                    {isAmbassador(item) ? (
-                      <>
-                        <p className="text-slate-600 dark:text-slate-300">
-                          <span className="font-bold text-slate-800 dark:text-white">المؤسسة/المرحلة: </span>
-                          {item.institution || '—'} ({item.academic_level})
-                          {item.major ? ` · ${item.major}` : ''}
-                        </p>
-                        {Array.isArray(item.presentation_venues) && item.presentation_venues.length > 0 && (
-                          <p className="text-slate-600 dark:text-slate-300">
-                            <span className="font-bold text-slate-800 dark:text-white">أماكن التقديم: </span>
-                            {item.presentation_venues.join('، ')}
-                          </p>
-                        )}
-                      </>
-                    ) : null}
+      {/* Full Applicant Details Modal */}
+      {selectedItem && (() => {
+        const item = selectedItem;
+        const st = item.status || 'pending';
+        const stMeta = STATUS_META[st] || STATUS_META.pending;
+        const exp = hasExperience(item);
+        const tgUser = cleanTelegramUsername(item.telegram_handle);
+        const noteVal =
+          noteDrafts[item.id] !== undefined ? noteDrafts[item.id] : item.admin_note || '';
+        const trackOrDept = isAmbassador(item) ? item.representation_track : item.department;
 
-                    {Array.isArray(item.skills) && item.skills.length > 0 && (
-                      <div className="flex flex-wrap items-center gap-1 pt-0.5">
-                        <span className="font-bold text-slate-800 dark:text-white ml-1">المهارات:</span>
-                        {item.skills.map((sk) => (
-                          <span
-                            key={sk}
-                            className="px-2 py-0.5 rounded-md bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 text-[11px]"
-                          >
-                            {sk}
-                          </span>
-                        ))}
-                      </div>
-                    )}
+        return (
+          <div
+            className="fixed inset-0 z-40 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => setSelectedId(null)}
+          >
+            <div
+              className="w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Modal Header */}
+              <div className="sticky top-0 z-10 px-5 py-4 bg-white/95 dark:bg-[#0f172a]/95 backdrop-blur-sm border-b border-slate-100 dark:border-white/10 flex items-start justify-between gap-3">
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="font-black text-lg sm:text-xl text-[#1a3a6e] dark:text-white">
+                      {item.full_name}
+                    </h3>
+                    <span className={`text-[11px] px-2.5 py-0.5 rounded-full font-bold ${stMeta.cls}`}>
+                      {stMeta.label}
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1 text-[11px] px-2.5 py-0.5 rounded-full font-bold ${
+                        exp
+                          ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/25'
+                          : 'bg-slate-200/70 dark:bg-white/10 text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      <Briefcase className="w-3 h-3" />
+                      {exp ? 'عنده خبرة' : 'بدون خبرة'}
+                    </span>
+                    <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-[#1a3a6e] text-white font-bold">
+                      {trackOrDept}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-400">
+                    تاريخ التقديم: {new Date(item.created_at).toLocaleString('ar-SA')}
+                  </p>
+                </div>
 
-                    <p className="text-slate-600 dark:text-slate-300 whitespace-pre-wrap leading-relaxed">
-                      <span className="font-bold text-slate-800 dark:text-white">الخبرات السابقة: </span>
-                      {item.experience}
-                    </p>
+                <button
+                  type="button"
+                  onClick={() => setSelectedId(null)}
+                  className="p-2 rounded-xl bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/15 shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Modal Body */}
+              <div className="p-5 space-y-4">
+                {/* Quick Info Grid */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-100 dark:border-white/5">
+                    <span className="text-[11px] font-bold text-slate-400 block mb-0.5">البريد الإلكتروني</span>
+                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-100 break-all" dir="ltr">
+                      {item.email}
+                    </span>
                   </div>
 
-                  <div className="space-y-1.5">
-                    <p className="text-slate-600 dark:text-slate-300 whitespace-pre-wrap leading-relaxed">
-                      <span className="font-bold text-slate-800 dark:text-white">
-                        {isAmbassador(item) ? 'الدافع وخطة السفير: ' : 'دافع التطوع: '}
+                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-100 dark:border-white/5">
+                    <span className="text-[11px] font-bold text-slate-400 block mb-0.5">الهاتف والتليجرام</span>
+                    <div className="flex items-center gap-2.5 flex-wrap text-xs font-semibold text-slate-800 dark:text-slate-100">
+                      <span className="inline-flex items-center gap-1" dir="ltr">
+                        <Phone className="w-3 h-3 text-slate-400" />
+                        {item.phone}
                       </span>
-                      {isAmbassador(item) ? item.reason_to_join : item.reason_to_volunteer}
-                    </p>
-                    {item.social_links && (
-                      <p className="text-slate-500 dark:text-slate-400 break-all" dir="ltr">
-                        {item.social_links}
-                      </p>
-                    )}
-                    {item.notes && (
-                      <p className="text-slate-500 dark:text-slate-400 whitespace-pre-wrap">
-                        <span className="font-bold">ملاحظات المتقدم: </span>
-                        {item.notes}
-                      </p>
-                    )}
+                      {tgUser && (
+                        <a
+                          href={`https://t.me/${tgUser}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-sky-600 dark:text-sky-400 hover:underline"
+                          dir="ltr"
+                        >
+                          @{tgUser}
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-100 dark:border-white/5">
+                    <span className="text-[11px] font-bold text-slate-400 block mb-0.5">الجنسية والإقامة</span>
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-800 dark:text-slate-100">
+                      <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
+                      {isAmbassador(item)
+                        ? `${item.nationality} — ${item.country} (${item.city})`
+                        : `${item.nationality} — ${item.residence}`}
+                    </span>
+                  </div>
+
+                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-100 dark:border-white/5">
+                    <span className="text-[11px] font-bold text-slate-400 block mb-0.5">التفرغ الأسبوعي</span>
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-800 dark:text-slate-100">
+                      <Clock className="w-3 h-3 text-slate-400 shrink-0" />
+                      {item.weekly_hours}
+                    </span>
                   </div>
                 </div>
 
-                {/* Admin Note + Actions */}
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-1">
-                  {canReview && (
-                    <div className="flex items-center gap-2 flex-1 max-w-md">
+                {/* Ambassador Extra Academic/Venues Info */}
+                {isAmbassador(item) && (
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-100 dark:border-white/5">
+                      <span className="text-xs font-bold text-[#1a3a6e] dark:text-white block mb-1">
+                        الجهة التعليمية والمرحلة
+                      </span>
+                      <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                        {item.institution || '—'} • {item.academic_level}
+                        {item.major ? ` • ${item.major}` : ''}
+                      </p>
+                    </div>
+                    {Array.isArray(item.presentation_venues) && item.presentation_venues.length > 0 && (
+                      <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-100 dark:border-white/5">
+                        <span className="text-xs font-bold text-[#1a3a6e] dark:text-white block mb-1">
+                          أماكن التقديم المتاحة
+                        </span>
+                        <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                          {item.presentation_venues.join('، ')}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Skills */}
+                {Array.isArray(item.skills) && item.skills.length > 0 && (
+                  <div>
+                    <span className="text-xs font-bold text-slate-500 dark:text-slate-400 block mb-1.5">
+                      المهارات المختارة
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {item.skills.map((sk) => (
+                        <span
+                          key={sk}
+                          className="px-2.5 py-1 rounded-lg bg-[#1a3a6e]/5 dark:bg-white/10 border border-[#1a3a6e]/15 dark:border-white/10 text-xs font-semibold text-[#1a3a6e] dark:text-slate-200"
+                        >
+                          {sk}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Experience & Reason */}
+                <div className="space-y-3">
+                  <div className="p-4 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200/70 dark:border-white/10 space-y-1.5">
+                    <h5 className="text-xs font-black text-[#1a3a6e] dark:text-white">
+                      الخبرات والمشاريع السابقة
+                    </h5>
+                    <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 whitespace-pre-wrap leading-relaxed">
+                      {item.experience || 'لا توجد تفاصيل إضافية'}
+                    </p>
+                  </div>
+
+                  <div className="p-4 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200/70 dark:border-white/10 space-y-1.5">
+                    <h5 className="text-xs font-black text-[#1a3a6e] dark:text-white">
+                      {isAmbassador(item) ? 'الدافع وخطة السفير' : 'سبب الرغبة في التطوع'}
+                    </h5>
+                    <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 whitespace-pre-wrap leading-relaxed">
+                      {isAmbassador(item) ? item.reason_to_join : item.reason_to_volunteer}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Optional Social Links / Applicant Notes */}
+                {(item.social_links || item.notes) && (
+                  <div className="grid sm:grid-cols-2 gap-3 text-xs">
+                    {item.social_links && (
+                      <div className="p-3 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-100 dark:border-white/5">
+                        <span className="font-bold text-slate-500 dark:text-slate-400 inline-flex items-center gap-1 mb-1">
+                          <Globe className="w-3 h-3" />
+                          حسابات التواصل الاجتماعي
+                        </span>
+                        <p className="text-slate-700 dark:text-slate-300 break-all" dir="ltr">
+                          {item.social_links}
+                        </p>
+                      </div>
+                    )}
+                    {item.notes && (
+                      <div className="p-3 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-100 dark:border-white/5">
+                        <span className="font-bold text-slate-500 dark:text-slate-400 block mb-1">
+                          ملاحظات المتقدم
+                        </span>
+                        <p className="text-slate-700 dark:text-slate-300 whitespace-pre-wrap">
+                          {item.notes}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Admin Note */}
+                {canReview && (
+                  <div className="pt-2 border-t border-slate-100 dark:border-white/10">
+                    <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1.5">
+                      ملاحظة إدارية داخلية
+                    </label>
+                    <div className="flex items-center gap-2">
                       <input
                         type="text"
                         value={noteVal}
                         onChange={(e) =>
                           setNoteDrafts((prev) => ({ ...prev, [item.id]: e.target.value }))
                         }
-                        placeholder="ملاحظة إدارية داخلية..."
-                        className="flex-1 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-xs"
+                        placeholder="أضف ملاحظة إدارية داخلية..."
+                        className="flex-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-xs"
                       />
                       <button
                         type="button"
                         disabled={busyId === item.id}
                         onClick={() => updateApplicant(item.id, st, noteVal)}
-                        className="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-white/10 hover:bg-slate-200 text-xs font-semibold"
+                        className="px-4 py-2 rounded-xl bg-slate-200/80 dark:bg-white/10 hover:bg-slate-300/80 text-xs font-bold transition"
                       >
                         حفظ الملاحظة
                       </button>
                     </div>
-                  )}
+                  </div>
+                )}
+              </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    {tgUser && (
-                      <a
-                        href={`https://t.me/${tgUser}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-sky-500/10 text-sky-600 dark:text-sky-400 hover:bg-sky-500/20 text-xs font-bold"
-                      >
-                        <MessageCircle className="w-3.5 h-3.5" />
-                        تليجرام
-                        <ExternalLink className="w-3 h-3" />
-                      </a>
-                    )}
-
-                    {canEmail && (
-                      <button
-                        type="button"
-                        onClick={() => openEmailModal(item, 'accept')}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#ff4500] hover:bg-[#e63e00] text-white text-xs font-bold transition"
-                      >
-                        <Mail className="w-3.5 h-3.5" />
-                        إرسال إيميل
-                      </button>
-                    )}
-
-                    {canReview && (
-                      <>
-                        <button
-                          type="button"
-                          disabled={busyId === item.id}
-                          onClick={() => updateApplicant(item.id, 'accepted', noteVal)}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25 text-xs font-bold disabled:opacity-50"
-                        >
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          قبول
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busyId === item.id}
-                          onClick={() => updateApplicant(item.id, 'interview', noteVal)}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-sky-500/15 text-sky-700 dark:text-sky-300 hover:bg-sky-500/25 text-xs font-bold disabled:opacity-50"
-                        >
-                          <UserCheck className="w-3.5 h-3.5" />
-                          مقابلة
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busyId === item.id}
-                          onClick={() => updateApplicant(item.id, 'rejected', noteVal)}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-300 hover:bg-rose-500/15 hover:text-rose-600 text-xs font-bold disabled:opacity-50"
-                        >
-                          <XCircle className="w-3.5 h-3.5" />
-                          رفض
-                        </button>
-                      </>
-                    )}
-
-                    {canDelete && (
+              {/* Modal Footer Actions */}
+              <div className="sticky bottom-0 px-5 py-3.5 bg-slate-50/95 dark:bg-[#0b1220]/95 backdrop-blur-sm border-t border-slate-100 dark:border-white/10 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {canReview && (
+                    <>
                       <button
                         type="button"
                         disabled={busyId === item.id}
-                        onClick={() => deleteApplicant(item)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 text-xs font-bold disabled:opacity-50"
+                        onClick={() => updateApplicant(item.id, 'accepted', noteVal)}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25 text-xs font-bold disabled:opacity-50 transition"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        قبول
                       </button>
-                    )}
-                  </div>
+                      <button
+                        type="button"
+                        disabled={busyId === item.id}
+                        onClick={() => updateApplicant(item.id, 'interview', noteVal)}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-500/15 text-sky-700 dark:text-sky-300 hover:bg-sky-500/25 text-xs font-bold disabled:opacity-50 transition"
+                      >
+                        <UserCheck className="w-3.5 h-3.5" />
+                        مقابلة
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId === item.id}
+                        onClick={() => updateApplicant(item.id, 'rejected', noteVal)}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-200/70 dark:bg-white/10 text-slate-700 dark:text-slate-300 hover:bg-rose-500/15 hover:text-rose-600 text-xs font-bold disabled:opacity-50 transition"
+                      >
+                        <XCircle className="w-3.5 h-3.5" />
+                        رفض
+                      </button>
+                    </>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {tgUser && (
+                    <a
+                      href={`https://t.me/${tgUser}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400 hover:bg-sky-500/20 text-xs font-bold transition"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      تليجرام
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
+
+                  {canEmail && (
+                    <button
+                      type="button"
+                      onClick={() => openEmailModal(item, 'accept')}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#ff4500] hover:bg-[#e63e00] text-white text-xs font-bold transition"
+                    >
+                      <Mail className="w-3.5 h-3.5" />
+                      إرسال إيميل
+                    </button>
+                  )}
+
+                  {canDelete && (
+                    <button
+                      type="button"
+                      disabled={busyId === item.id}
+                      onClick={() => deleteApplicant(item)}
+                      className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 text-xs font-bold disabled:opacity-50 transition"
+                      title="حذف الطلب"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
               </div>
-            );
-          })}
-        </div>
-      )}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Email Modal */}
       {emailTarget && (
