@@ -39,7 +39,15 @@
           "url": "https://athar.ac/"
         }
       ],
-      "participants": [],
+      "participants": [
+        {
+          "id": "contrib-1797664988117",
+          "name": "دال",
+          "role": "مساهم في النشر",
+          "image": "",
+          "url": ""
+        }
+      ],
       "modules": [],
       "questions": []
     }
