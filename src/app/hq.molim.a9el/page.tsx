@@ -7,7 +7,9 @@ import {
   BookOpen,
   Building2,
   ExternalLink,
+  Globe2,
   GraduationCap,
+  HandHeart,
   Inbox,
   KeyRound,
   LayoutDashboard,
@@ -27,6 +29,7 @@ import LibraryTab, { LibraryData, LibraryGuide } from './components/LibraryTab';
 import MajorsTab, { MajorEntry } from './components/MajorsTab';
 import TrainingTab, { TrainingData } from './components/TrainingTab';
 import PartnershipsTab, { PartnershipRequest } from './components/PartnershipsTab';
+import ApplicationsTab, { AmbassadorRecord, VolunteerRecord } from './components/ApplicationsTab';
 import InboxTab, { ContributeItem } from './components/InboxTab';
 import BroadcastsTab from './components/BroadcastsTab';
 import CertificatesTab, { CertRecord } from './components/CertificatesTab';
@@ -42,6 +45,8 @@ const NAV_ITEMS = [
   { key: 'majors', label: SECTION_LABELS.majors, icon: Sparkles, group: 'المحتوى الرئيسي' },
   { key: 'training', label: SECTION_LABELS.training, icon: Layers, group: 'المحتوى الرئيسي' },
   { key: 'partnerships', label: SECTION_LABELS.partnerships, icon: Building2, group: 'التفاعل والعمليات' },
+  { key: 'ambassadors', label: SECTION_LABELS.ambassadors, icon: Globe2, group: 'التفاعل والعمليات' },
+  { key: 'volunteers', label: SECTION_LABELS.volunteers, icon: HandHeart, group: 'التفاعل والعمليات' },
   { key: 'inbox', label: SECTION_LABELS.inbox, icon: Inbox, group: 'التفاعل والعمليات' },
   { key: 'broadcasts', label: SECTION_LABELS.broadcasts, icon: Megaphone, group: 'التفاعل والعمليات' },
   { key: 'certificates', label: SECTION_LABELS.certificates, icon: Award, group: 'التفاعل والعمليات' },
@@ -94,6 +99,14 @@ export default function MasterHQPage() {
   });
 
   const [contributions, setContributions] = useState<ContributeItem[]>([]);
+  const [ambassadors, setAmbassadors] = useState<{ items: AmbassadorRecord[]; tableMissing: boolean }>({
+    items: [],
+    tableMissing: false,
+  });
+  const [volunteers, setVolunteers] = useState<{ items: VolunteerRecord[]; tableMissing: boolean }>({
+    items: [],
+    tableMissing: false,
+  });
   const [partnershipRequests, setPartnershipRequests] = useState<PartnershipRequest[]>([]);
   const [certificates, setCertificates] = useState<CertRecord[]>([]);
 
@@ -109,6 +122,9 @@ export default function MasterHQPage() {
   const canView = useCallback(
     (sectionKey: string) => {
       if (!user) return false;
+      if (sectionKey === 'ambassadors' || sectionKey === 'volunteers') {
+        return hasSectionAccess(user.permissions, sectionKey) || hasSectionAccess(user.permissions, 'inbox');
+      }
       return hasSectionAccess(user.permissions, sectionKey);
     },
     [user]
@@ -182,6 +198,36 @@ export default function MasterHQPage() {
               action: 'list-partnerships',
             })
               .then((res) => setPartnershipRequests(res.items || []))
+              .catch(() => {})
+          );
+        }
+
+        if (has('ambassadors') || has('inbox')) {
+          jobs.push(
+            masterFetch('/api/master-admin/inbox', activeToken, {
+              action: 'list-ambassadors',
+            })
+              .then((res) =>
+                setAmbassadors({
+                  items: res.items || [],
+                  tableMissing: Boolean(res.tableMissing),
+                })
+              )
+              .catch(() => {})
+          );
+        }
+
+        if (has('volunteers') || has('inbox')) {
+          jobs.push(
+            masterFetch('/api/master-admin/inbox', activeToken, {
+              action: 'list-volunteers',
+            })
+              .then((res) =>
+                setVolunteers({
+                  items: res.items || [],
+                  tableMissing: Boolean(res.tableMissing),
+                })
+              )
               .catch(() => {})
           );
         }
@@ -730,6 +776,42 @@ export default function MasterHQPage() {
             onRefreshRequests={() =>
               masterFetch('/api/master-admin/inbox', token, { action: 'list-partnerships' })
                 .then((r) => setPartnershipRequests(r.items || []))
+                .catch(() => {})
+            }
+            onNotify={showToast}
+          />
+        )}
+
+        {currentTab === 'ambassadors' && (
+          <ApplicationsTab
+            mode="ambassadors"
+            token={token}
+            permissions={user.permissions}
+            items={ambassadors.items}
+            tableMissing={ambassadors.tableMissing}
+            onRefresh={() =>
+              masterFetch('/api/master-admin/inbox', token, { action: 'list-ambassadors' })
+                .then((r) =>
+                  setAmbassadors({ items: r.items || [], tableMissing: Boolean(r.tableMissing) })
+                )
+                .catch(() => {})
+            }
+            onNotify={showToast}
+          />
+        )}
+
+        {currentTab === 'volunteers' && (
+          <ApplicationsTab
+            mode="volunteers"
+            token={token}
+            permissions={user.permissions}
+            items={volunteers.items}
+            tableMissing={volunteers.tableMissing}
+            onRefresh={() =>
+              masterFetch('/api/master-admin/inbox', token, { action: 'list-volunteers' })
+                .then((r) =>
+                  setVolunteers({ items: r.items || [], tableMissing: Boolean(r.tableMissing) })
+                )
                 .catch(() => {})
             }
             onNotify={showToast}

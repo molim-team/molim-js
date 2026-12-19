@@ -1,0 +1,895 @@
+'use client';
+
+import React, { useMemo, useState } from 'react';
+import {
+  Award,
+  Briefcase,
+  CheckCircle2,
+  Clock,
+  Download,
+  ExternalLink,
+  Mail,
+  MessageCircle,
+  RefreshCw,
+  Search,
+  Send,
+  Sparkles,
+  Trash2,
+  UserCheck,
+  Users,
+  X,
+  XCircle,
+} from 'lucide-react';
+import { checkPermission, masterFetch } from './apiClient';
+import CustomSelect from '@/components/ui/CustomSelect';
+
+export interface AmbassadorRecord {
+  id: string;
+  full_name: string;
+  email: string;
+  phone: string;
+  nationality: string;
+  country: string;
+  city: string;
+  institution?: string;
+  major?: string;
+  academic_level: string;
+  representation_track: string;
+  presentation_venues?: string[];
+  venue_details?: string;
+  skills?: string[];
+  experience: string;
+  previous_volunteering: string;
+  reason_to_join: string;
+  weekly_hours: string;
+  telegram_handle: string;
+  social_links?: string;
+  notes?: string;
+  status: string;
+  admin_note?: string;
+  created_at: string;
+}
+
+export interface VolunteerRecord {
+  id: string;
+  full_name: string;
+  email: string;
+  phone: string;
+  nationality: string;
+  residence: string;
+  department: string;
+  skills?: string[];
+  experience: string;
+  previous_volunteering: string;
+  reason_to_volunteer: string;
+  weekly_hours: string;
+  telegram_handle: string;
+  social_links?: string;
+  notes?: string;
+  status: string;
+  admin_note?: string;
+  created_at: string;
+}
+
+type ApplicantRecord = AmbassadorRecord | VolunteerRecord;
+
+interface ApplicationsTabProps {
+  mode: 'ambassadors' | 'volunteers';
+  token: string;
+  permissions: string[];
+  items: ApplicantRecord[];
+  tableMissing?: boolean;
+  onRefresh: () => void;
+  onNotify: (msg: string, type?: 'success' | 'error') => void;
+}
+
+const STATUS_META: Record<string, { label: string; cls: string }> = {
+  pending: {
+    label: 'جديد',
+    cls: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
+  },
+  accepted: {
+    label: 'مقبول',
+    cls: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
+  },
+  interview: {
+    label: 'مقابلة',
+    cls: 'bg-sky-500/15 text-sky-700 dark:text-sky-300',
+  },
+  reviewed: {
+    label: 'تمت المراجعة',
+    cls: 'bg-slate-500/15 text-slate-700 dark:text-slate-300',
+  },
+  rejected: {
+    label: 'مرفوض',
+    cls: 'bg-rose-500/15 text-rose-700 dark:text-rose-300',
+  },
+};
+
+function hasExperience(item: ApplicantRecord): boolean {
+  const val = String(item.previous_volunteering || '').trim();
+  return val === 'نعم' || val.startsWith('نعم');
+}
+
+function isAmbassador(item: ApplicantRecord): item is AmbassadorRecord {
+  return 'representation_track' in item;
+}
+
+function cleanTelegramUsername(handle?: string): string {
+  return String(handle || '').trim().replace(/^@/, '').replace(/^https?:\/\/t\.me\//i, '');
+}
+
+export default function ApplicationsTab({
+  mode,
+  token,
+  permissions,
+  items,
+  tableMissing = false,
+  onRefresh,
+  onNotify,
+}: ApplicationsTabProps) {
+  const isAmb = mode === 'ambassadors';
+  const permPrefix = isAmb ? 'ambassadors' : 'volunteers';
+  const canReview =
+    checkPermission(permissions, `${permPrefix}.review`) ||
+    checkPermission(permissions, 'inbox.review');
+  const canEmail =
+    checkPermission(permissions, `${permPrefix}.email`) ||
+    canReview;
+  const canDelete =
+    checkPermission(permissions, `${permPrefix}.delete`) ||
+    checkPermission(permissions, 'inbox.review');
+
+  const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [expFilter, setExpFilter] = useState<'all' | 'experienced' | 'no_experience'>('all');
+  const [categoryFilter, setCategoryFilter] = useState<string>('all');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
+
+  // Email modal state
+  const [emailTarget, setEmailTarget] = useState<ApplicantRecord | null>(null);
+  const [emailForm, setEmailForm] = useState({
+    sender: 'hr@molim.team' as 'hr@molim.team' | 'info@molim.team',
+    subject: '',
+    message: '',
+    nextStatus: '' as string,
+  });
+  const [sendingEmail, setSendingEmail] = useState(false);
+
+  const categories = useMemo(() => {
+    const set = new Set<string>();
+    items.forEach((item) => {
+      const cat = isAmbassador(item) ? item.representation_track : item.department;
+      if (cat && cat.trim()) set.add(cat.trim());
+    });
+    return Array.from(set);
+  }, [items]);
+
+  const stats = useMemo(() => {
+    const total = items.length;
+    const pending = items.filter((i) => !i.status || i.status === 'pending').length;
+    const experienced = items.filter((i) => hasExperience(i)).length;
+    const noExperience = total - experienced;
+    const accepted = items.filter((i) => i.status === 'accepted').length;
+    return { total, pending, experienced, noExperience, accepted };
+  }, [items]);
+
+  const filtered = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return items.filter((item) => {
+      const st = item.status || 'pending';
+      if (statusFilter !== 'all' && st !== statusFilter) return false;
+
+      const exp = hasExperience(item);
+      if (expFilter === 'experienced' && !exp) return false;
+      if (expFilter === 'no_experience' && exp) return false;
+
+      const cat = (isAmbassador(item) ? item.representation_track : item.department) || '';
+      if (categoryFilter !== 'all' && cat.trim() !== categoryFilter) return false;
+
+      if (q) {
+        const hay = [
+          item.full_name,
+          item.email,
+          item.telegram_handle,
+          item.nationality,
+          cat,
+          isAmbassador(item) ? `${item.country} ${item.city}` : item.residence,
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+
+      return true;
+    });
+  }, [items, statusFilter, expFilter, categoryFilter, searchQuery]);
+
+  const updateApplicant = async (id: string, status: string, adminNote?: string) => {
+    setBusyId(id);
+    try {
+      await masterFetch('/api/master-admin/inbox', token, {
+        action: isAmb ? 'update-ambassador' : 'update-volunteer',
+        id,
+        status,
+        ...(adminNote !== undefined ? { admin_note: adminNote } : {}),
+      });
+      onNotify('تم تحديث حالة الطلب بنجاح ✅', 'success');
+      onRefresh();
+    } catch (err) {
+      onNotify((err as Error).message, 'error');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const deleteApplicant = async (item: ApplicantRecord) => {
+    if (!confirm(`هل تريد حذف طلب "${item.full_name}" نهائياً؟`)) return;
+    setBusyId(item.id);
+    try {
+      await masterFetch('/api/master-admin/inbox', token, {
+        action: isAmb ? 'delete-ambassador' : 'delete-volunteer',
+        id: item.id,
+      });
+      onNotify('تم حذف الطلب بنجاح', 'success');
+      onRefresh();
+    } catch (err) {
+      onNotify((err as Error).message, 'error');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const openEmailModal = (
+    item: ApplicantRecord,
+    preset: 'accept' | 'interview' | 'reject' | 'custom' = 'accept'
+  ) => {
+    const firstName = item.full_name.trim().split(/\s+/)[0] || item.full_name;
+    const roleLabel = isAmb ? 'برنامج سفراء مُلِم' : 'فريق مُلِم التطوعي';
+    const trackOrDept = isAmbassador(item) ? item.representation_track : item.department;
+
+    let subject = '';
+    let message = '';
+    let nextStatus = '';
+
+    if (preset === 'accept') {
+      subject = `تهانينا! تم قبولك في ${roleLabel}`;
+      message = `مرحباً ${firstName}،\n\nيسعدنا إبلاغك بقبول طلبك للانضمام إلى ${roleLabel}${trackOrDept ? ` (${trackOrDept})` : ''}.\n\nسيتواصل معك فريق التنسيق قريباً عبر حسابك في تليجرام (${item.telegram_handle}) لاستكمال خطوات الانضمام والبدء.\n\nأهلاً بك في عائلة مُلِم!`;
+      nextStatus = 'accepted';
+    } else if (preset === 'interview') {
+      subject = `دعوة لمقابلة تعريفية — ${roleLabel}`;
+      message = `مرحباً ${firstName}،\n\nاطلعنا باهتمام على طلبك للانضمام إلى ${roleLabel}، ونود دعوتك لمقابلة تعريفية قصيرة للتعرف عليك أكثر.\n\nيرجى الرد على هذا البريد أو متابعة رسائلنا على تليجرام (${item.telegram_handle}) لتحديد الموعد المناسب.\n\nمع خالص التحية،\nفريق مُلِم`;
+      nextStatus = 'interview';
+    } else if (preset === 'reject') {
+      subject = `تحديث بخصوص طلبك في ${roleLabel}`;
+      message = `مرحباً ${firstName}،\n\nنشكرك جزيل الشكر على اهتمامك ورغبتك في الانضمام إلى ${roleLabel}.\n\nنعتذر لعدم التمكن من قبول طلبك في هذه المرحلة نظراً لاكتمال المقاعد المتاحة، ويسعدنا إبقاؤك على تواصل لفرص قادمة بإذن الله.\n\nنتمنى لك كل التوفيق،\nفريق مُلِم`;
+      nextStatus = 'rejected';
+    } else {
+      subject = `رسالة من فريق مُلِم — ${roleLabel}`;
+      message = `مرحباً ${firstName}،\n\n`;
+      nextStatus = '';
+    }
+
+    setEmailTarget(item);
+    setEmailForm({
+      sender: 'hr@molim.team',
+      subject,
+      message,
+      nextStatus,
+    });
+  };
+
+  const applyTemplate = (preset: 'accept' | 'interview' | 'reject') => {
+    if (!emailTarget) return;
+    openEmailModal(emailTarget, preset);
+  };
+
+  const handleSendEmail = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!emailTarget) return;
+    setSendingEmail(true);
+    try {
+      await masterFetch('/api/master-admin/inbox', token, {
+        action: 'send-application-email',
+        targetType: isAmb ? 'ambassador' : 'volunteer',
+        id: emailTarget.id,
+        to: emailTarget.email,
+        sender: emailForm.sender,
+        subject: emailForm.subject,
+        message: emailForm.message,
+        nextStatus: emailForm.nextStatus || undefined,
+      });
+      onNotify(`تم إرسال الإيميل إلى ${emailTarget.full_name} بنجاح ✅`, 'success');
+      setEmailTarget(null);
+      onRefresh();
+    } catch (err) {
+      onNotify((err as Error).message, 'error');
+    } finally {
+      setSendingEmail(false);
+    }
+  };
+
+  const exportCsv = () => {
+    const headers = isAmb
+      ? [
+          'الاسم',
+          'البريد',
+          'الهاتف',
+          'تليجرام',
+          'الدولة',
+          'المدينة',
+          'المسار',
+          'خبرة سابقة',
+          'تفاصيل الخبرة',
+          'الساعات الأسبوعية',
+          'الحالة',
+          'تاريخ التقديم',
+        ]
+      : [
+          'الاسم',
+          'البريد',
+          'الهاتف',
+          'تليجرام',
+          'الإقامة',
+          'القسم',
+          'خبرة سابقة',
+          'تفاصيل الخبرة',
+          'الساعات الأسبوعية',
+          'الحالة',
+          'تاريخ التقديم',
+        ];
+
+    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const rows = filtered.map((item) => {
+      const expLabel = hasExperience(item) ? 'عنده خبرة' : 'بدون خبرة';
+      const stLabel = STATUS_META[item.status || 'pending']?.label || item.status;
+      if (isAmbassador(item)) {
+        return [
+          item.full_name,
+          item.email,
+          item.phone,
+          item.telegram_handle,
+          item.country,
+          item.city,
+          item.representation_track,
+          expLabel,
+          item.experience,
+          item.weekly_hours,
+          stLabel,
+          new Date(item.created_at).toLocaleDateString('ar-SA'),
+        ]
+          .map(esc)
+          .join(',');
+      }
+      return [
+        item.full_name,
+        item.email,
+        item.phone,
+        item.telegram_handle,
+        item.residence,
+        item.department,
+        expLabel,
+        item.experience,
+        item.weekly_hours,
+        stLabel,
+        new Date(item.created_at).toLocaleDateString('ar-SA'),
+      ]
+        .map(esc)
+        .join(',');
+    });
+
+    const csv = '\uFEFF' + [headers.map(esc).join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${mode}-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="space-y-4">
+      {tableMissing && (
+        <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-700/50 text-xs text-amber-900 dark:text-amber-200">
+          جدول{' '}
+          <code className="font-mono font-bold">
+            {isAmb ? 'ambassador_applications' : 'volunteer_applications'}
+          </code>{' '}
+          غير موجود بعد في Supabase. شغّل الكود الموجود في{' '}
+          <code className="font-mono font-bold">supabase_master_dashboard.sql</code> لتفعيل حفظ وعرض الطلبات.
+        </div>
+      )}
+
+      {/* Summary Stats */}
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+        <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10">
+          <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">إجمالي الطلبات</p>
+          <p className="text-xl font-black text-[#1a3a6e] dark:text-white mt-0.5">{stats.total}</p>
+        </div>
+        <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10">
+          <p className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">طلبات جديدة</p>
+          <p className="text-xl font-black text-amber-600 dark:text-amber-400 mt-0.5">{stats.pending}</p>
+        </div>
+        <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10">
+          <p className="text-[11px] font-semibold text-sky-600 dark:text-sky-400">عنده خبرة</p>
+          <p className="text-xl font-black text-sky-600 dark:text-sky-400 mt-0.5">{stats.experienced}</p>
+        </div>
+        <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10">
+          <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">بدون خبرة</p>
+          <p className="text-xl font-black text-slate-700 dark:text-slate-200 mt-0.5">{stats.noExperience}</p>
+        </div>
+        <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10">
+          <p className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">مقبولون</p>
+          <p className="text-xl font-black text-emerald-600 dark:text-emerald-400 mt-0.5">{stats.accepted}</p>
+        </div>
+      </div>
+
+      {/* Filters Bar */}
+      <div className="p-4 rounded-2xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {/* Status Pills */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[
+              { id: 'all', label: `الكل (${items.length})` },
+              { id: 'pending', label: `جديد (${stats.pending})` },
+              { id: 'accepted', label: `مقبول (${stats.accepted})` },
+              { id: 'interview', label: 'مقابلة' },
+              { id: 'reviewed', label: 'تمت المراجعة' },
+              { id: 'rejected', label: 'مرفوض' },
+            ].map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => setStatusFilter(s.id)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
+                  statusFilter === s.id
+                    ? 'bg-[#1a3a6e] text-white shadow-sm'
+                    : 'bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-white/10'
+                }`}
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onRefresh}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-white/10 text-xs font-semibold"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              تحديث
+            </button>
+            {filtered.length > 0 && (
+              <button
+                type="button"
+                onClick={exportCsv}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#ff4500] hover:bg-[#e63e00] text-white text-xs font-bold transition"
+              >
+                <Download className="w-3.5 h-3.5" />
+                تصدير CSV ({filtered.length})
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Experience + Category + Search */}
+        <div className="grid sm:grid-cols-3 gap-2.5">
+          {/* Experience Classification */}
+          <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-white/5 p-1 rounded-xl border border-slate-200 dark:border-white/10">
+            {[
+              { id: 'all' as const, label: 'كل الخبرات' },
+              { id: 'experienced' as const, label: `عنده خبرة (${stats.experienced})` },
+              { id: 'no_experience' as const, label: `بدون خبرة (${stats.noExperience})` },
+            ].map((e) => (
+              <button
+                key={e.id}
+                type="button"
+                onClick={() => setExpFilter(e.id)}
+                className={`flex-1 py-1.5 px-2 rounded-lg text-[11px] font-bold transition ${
+                  expFilter === e.id
+                    ? 'bg-[#ff4500] text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-white/10'
+                }`}
+              >
+                {e.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Track / Department Classification */}
+          <CustomSelect
+            value={categoryFilter}
+            onChange={(val) => setCategoryFilter(val)}
+            options={[
+              { value: 'all', label: isAmb ? 'كل مسارات السفارة' : 'كل الأقسام والمجالات' },
+              ...categories.map((c) => ({ value: c, label: c })),
+            ]}
+          />
+
+          {/* Search */}
+          <div className="relative">
+            <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="بحث بالاسم، البريد، التليجرام، الدولة..."
+              className="w-full pr-9 pl-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-xs"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Applicants List */}
+      {filtered.length === 0 ? (
+        <div className="p-10 rounded-2xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 text-center space-y-2">
+          <Users className="w-8 h-8 text-slate-400 mx-auto" />
+          <p className="text-sm font-bold text-slate-700 dark:text-slate-200">
+            لا توجد طلبات مطابقة للتصنيف المحدد
+          </p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            جرّب تغيير فلتر الحالة أو الخبرة أو مسح نص البحث.
+          </p>
+        </div>
+      ) : (
+        <div className="grid gap-3">
+          {filtered.map((item) => {
+            const st = item.status || 'pending';
+            const stMeta = STATUS_META[st] || STATUS_META.pending;
+            const exp = hasExperience(item);
+            const tgUser = cleanTelegramUsername(item.telegram_handle);
+            const noteVal =
+              noteDrafts[item.id] !== undefined ? noteDrafts[item.id] : item.admin_note || '';
+
+            return (
+              <div
+                key={item.id}
+                className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 space-y-3"
+              >
+                {/* Header Row */}
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h4 className="font-bold text-base text-slate-900 dark:text-white">
+                        {item.full_name}
+                      </h4>
+                      <span className={`text-[11px] px-2.5 py-0.5 rounded-full font-bold ${stMeta.cls}`}>
+                        {stMeta.label}
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1 text-[11px] px-2.5 py-0.5 rounded-full font-bold ${
+                          exp
+                            ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
+                            : 'bg-slate-100 dark:bg-white/10 text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        <Briefcase className="w-3 h-3" />
+                        {exp ? 'عنده خبرة' : 'بدون خبرة'}
+                      </span>
+                      <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-[#1a3a6e]/10 dark:bg-white/10 text-[#1a3a6e] dark:text-slate-200 font-semibold">
+                        {isAmbassador(item) ? item.representation_track : item.department}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
+                      <span dir="ltr">{item.email}</span>
+                      <span>•</span>
+                      <span dir="ltr">{item.phone}</span>
+                      <span>•</span>
+                      <span>
+                        {isAmbassador(item)
+                          ? `${item.nationality} — ${item.country} (${item.city})`
+                          : `${item.nationality} — مقيم في ${item.residence}`}
+                      </span>
+                      <span>•</span>
+                      <span className="inline-flex items-center gap-1">
+                        <Clock className="w-3 h-3" />
+                        {item.weekly_hours}
+                      </span>
+                    </div>
+                  </div>
+
+                  <span className="text-[11px] text-slate-400">
+                    {new Date(item.created_at).toLocaleString('ar-SA')}
+                  </span>
+                </div>
+
+                {/* Details Grid */}
+                <div className="grid sm:grid-cols-2 gap-3 text-xs bg-slate-50 dark:bg-white/5 p-3.5 rounded-xl border border-slate-100 dark:border-white/5">
+                  <div className="space-y-1.5">
+                    {isAmbassador(item) ? (
+                      <>
+                        <p className="text-slate-600 dark:text-slate-300">
+                          <span className="font-bold text-slate-800 dark:text-white">المؤسسة/المرحلة: </span>
+                          {item.institution || '—'} ({item.academic_level})
+                          {item.major ? ` · ${item.major}` : ''}
+                        </p>
+                        {Array.isArray(item.presentation_venues) && item.presentation_venues.length > 0 && (
+                          <p className="text-slate-600 dark:text-slate-300">
+                            <span className="font-bold text-slate-800 dark:text-white">أماكن التقديم: </span>
+                            {item.presentation_venues.join('، ')}
+                          </p>
+                        )}
+                      </>
+                    ) : null}
+
+                    {Array.isArray(item.skills) && item.skills.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                        <span className="font-bold text-slate-800 dark:text-white ml-1">المهارات:</span>
+                        {item.skills.map((sk) => (
+                          <span
+                            key={sk}
+                            className="px-2 py-0.5 rounded-md bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 text-[11px]"
+                          >
+                            {sk}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    <p className="text-slate-600 dark:text-slate-300 whitespace-pre-wrap leading-relaxed">
+                      <span className="font-bold text-slate-800 dark:text-white">الخبرات السابقة: </span>
+                      {item.experience}
+                    </p>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <p className="text-slate-600 dark:text-slate-300 whitespace-pre-wrap leading-relaxed">
+                      <span className="font-bold text-slate-800 dark:text-white">
+                        {isAmbassador(item) ? 'الدافع وخطة السفير: ' : 'دافع التطوع: '}
+                      </span>
+                      {isAmbassador(item) ? item.reason_to_join : item.reason_to_volunteer}
+                    </p>
+                    {item.social_links && (
+                      <p className="text-slate-500 dark:text-slate-400 break-all" dir="ltr">
+                        {item.social_links}
+                      </p>
+                    )}
+                    {item.notes && (
+                      <p className="text-slate-500 dark:text-slate-400 whitespace-pre-wrap">
+                        <span className="font-bold">ملاحظات المتقدم: </span>
+                        {item.notes}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Admin Note + Actions */}
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-1">
+                  {canReview && (
+                    <div className="flex items-center gap-2 flex-1 max-w-md">
+                      <input
+                        type="text"
+                        value={noteVal}
+                        onChange={(e) =>
+                          setNoteDrafts((prev) => ({ ...prev, [item.id]: e.target.value }))
+                        }
+                        placeholder="ملاحظة إدارية داخلية..."
+                        className="flex-1 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-xs"
+                      />
+                      <button
+                        type="button"
+                        disabled={busyId === item.id}
+                        onClick={() => updateApplicant(item.id, st, noteVal)}
+                        className="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-white/10 hover:bg-slate-200 text-xs font-semibold"
+                      >
+                        حفظ الملاحظة
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {tgUser && (
+                      <a
+                        href={`https://t.me/${tgUser}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-sky-500/10 text-sky-600 dark:text-sky-400 hover:bg-sky-500/20 text-xs font-bold"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                        تليجرام
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
+
+                    {canEmail && (
+                      <button
+                        type="button"
+                        onClick={() => openEmailModal(item, 'accept')}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#ff4500] hover:bg-[#e63e00] text-white text-xs font-bold transition"
+                      >
+                        <Mail className="w-3.5 h-3.5" />
+                        إرسال إيميل
+                      </button>
+                    )}
+
+                    {canReview && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={busyId === item.id}
+                          onClick={() => updateApplicant(item.id, 'accepted', noteVal)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25 text-xs font-bold disabled:opacity-50"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          قبول
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyId === item.id}
+                          onClick={() => updateApplicant(item.id, 'interview', noteVal)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-sky-500/15 text-sky-700 dark:text-sky-300 hover:bg-sky-500/25 text-xs font-bold disabled:opacity-50"
+                        >
+                          <UserCheck className="w-3.5 h-3.5" />
+                          مقابلة
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyId === item.id}
+                          onClick={() => updateApplicant(item.id, 'rejected', noteVal)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-300 hover:bg-rose-500/15 hover:text-rose-600 text-xs font-bold disabled:opacity-50"
+                        >
+                          <XCircle className="w-3.5 h-3.5" />
+                          رفض
+                        </button>
+                      </>
+                    )}
+
+                    {canDelete && (
+                      <button
+                        type="button"
+                        disabled={busyId === item.id}
+                        onClick={() => deleteApplicant(item)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 text-xs font-bold disabled:opacity-50"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Email Modal */}
+      {emailTarget && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-xl rounded-2xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 shadow-2xl overflow-hidden">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-white/10">
+              <div className="flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-[#ff4500]" />
+                <h3 className="font-bold text-sm sm:text-base">
+                  إرسال بريد إلكتروني إلى {emailTarget.full_name}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEmailTarget(null)}
+                className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-white/10"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSendEmail} className="p-5 space-y-4">
+              {/* Quick Templates */}
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-bold text-slate-500">قوالب جاهزة:</span>
+                <button
+                  type="button"
+                  onClick={() => applyTemplate('accept')}
+                  className="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-xs font-bold"
+                >
+                  <Award className="w-3 h-3 inline ml-1" />
+                  رسالة قبول
+                </button>
+                <button
+                  type="button"
+                  onClick={() => applyTemplate('interview')}
+                  className="px-2.5 py-1 rounded-lg bg-sky-500/15 text-sky-700 dark:text-sky-300 text-xs font-bold"
+                >
+                  دعوة لمقابلة
+                </button>
+                <button
+                  type="button"
+                  onClick={() => applyTemplate('reject')}
+                  className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-300 text-xs font-bold"
+                >
+                  اعتذار لطيف
+                </button>
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold mb-1">المستلم</label>
+                  <input
+                    type="text"
+                    value={emailTarget.email}
+                    disabled
+                    dir="ltr"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-white/5 text-xs opacity-75"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">البريد المرسل</label>
+                  <CustomSelect
+                    value={emailForm.sender}
+                    onChange={(val) =>
+                      setEmailForm((p) => ({ ...p, sender: val as 'hr@molim.team' | 'info@molim.team' }))
+                    }
+                    options={[
+                      { value: 'hr@molim.team', label: 'hr@molim.team (الموارد البشرية)' },
+                      { value: 'info@molim.team', label: 'info@molim.team (فريق مُلِم)' },
+                    ]}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold mb-1">عنوان الرسالة (Subject)</label>
+                <input
+                  type="text"
+                  value={emailForm.subject}
+                  onChange={(e) => setEmailForm((p) => ({ ...p, subject: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-sm"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold mb-1">نص الرسالة</label>
+                <textarea
+                  rows={6}
+                  value={emailForm.message}
+                  onChange={(e) => setEmailForm((p) => ({ ...p, message: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-sm leading-relaxed"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold mb-1">تحديث حالة الطلب تلقائياً بعد الإرسال</label>
+                <CustomSelect
+                  value={emailForm.nextStatus}
+                  onChange={(val) => setEmailForm((p) => ({ ...p, nextStatus: val }))}
+                  options={[
+                    { value: '', label: 'بدون تغيير الحالة' },
+                    { value: 'accepted', label: 'تعيين الحالة: مقبول' },
+                    { value: 'interview', label: 'تعيين الحالة: مقابلة' },
+                    { value: 'reviewed', label: 'تعيين الحالة: تمت المراجعة' },
+                    { value: 'rejected', label: 'تعيين الحالة: مرفوض' },
+                  ]}
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEmailTarget(null)}
+                  className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-white/10 text-xs font-bold"
+                >
+                  إلغاء
+                </button>
+                <button
+                  type="submit"
+                  disabled={sendingEmail}
+                  className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-[#ff4500] hover:bg-[#e63e00] text-white text-xs font-bold disabled:opacity-50"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  {sendingEmail ? 'جاري الإرسال...' : 'إرسال الإيميل'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

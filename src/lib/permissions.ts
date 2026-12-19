@@ -5,6 +5,8 @@ export const ALL_SECTIONS = [
   'majors',
   'training',
   'partnerships',
+  'ambassadors',
+  'volunteers',
   'inbox',
   'broadcasts',
   'certificates',
@@ -33,7 +35,9 @@ export const SECTION_LABELS: Record<SectionKey, string> = {
   majors: 'التخصصات الجامعية',
   training: 'البرامج التدريبية',
   partnerships: 'الشركات والشراكات',
-  inbox: 'الوارد (الاقتراحات والقصص والسفراء)',
+  ambassadors: 'سفراء مُلِم',
+  volunteers: 'طلبات التطوع',
+  inbox: 'الوارد (الاقتراحات والقصص)',
   broadcasts: 'الإعلانات والبث',
   certificates: 'إصدار الشهادات',
   access: 'الحسابات والرتب والرموز',
@@ -169,6 +173,28 @@ export const PERMISSION_GROUPS: SectionPermissionGroup[] = [
       { key: 'partnerships.edit', label: 'تعديل بيانات الشركاء' },
       { key: 'partnerships.delete', label: 'حذف الشركاء' },
       { key: 'partnerships.requests', label: 'مراجعة وتحديث حالة طلبات الشراكة' },
+    ],
+  },
+  {
+    section: 'ambassadors',
+    label: SECTION_LABELS.ambassadors,
+    description: 'مراجعة طلبات برنامج سفراء مُلِم وتصنيفها وإرسال رسائل القبول والرد',
+    permissions: [
+      { key: 'ambassadors.view', label: 'عرض طلبات السفراء وتصنيفاتها' },
+      { key: 'ambassadors.review', label: 'تحديث حالة طلبات السفراء والملاحظات' },
+      { key: 'ambassadors.email', label: 'إرسال رسائل بريد إلكتروني للسفراء' },
+      { key: 'ambassadors.delete', label: 'حذف طلبات السفراء' },
+    ],
+  },
+  {
+    section: 'volunteers',
+    label: SECTION_LABELS.volunteers,
+    description: 'مراجعة طلبات المتطوعين الجدد وتصنيفها حسب الخبرة وإرسال رسائل القبول والرد',
+    permissions: [
+      { key: 'volunteers.view', label: 'عرض طلبات التطوع وتصنيفاتها' },
+      { key: 'volunteers.review', label: 'تحديث حالة طلبات التطوع والملاحظات' },
+      { key: 'volunteers.email', label: 'إرسال رسائل بريد إلكتروني للمتطوعين' },
+      { key: 'volunteers.delete', label: 'حذف طلبات التطوع' },
     ],
   },
   {
@@ -318,7 +344,7 @@ export const ROLE_PRESETS: RolePreset[] = [
     key: 'inbox_reviewer',
     label: 'مراجع الوارد والقصص',
     description: 'مراجعة المساهمات واعتماد قصص المقبولين',
-    permissions: ['overview', 'inbox'],
+    permissions: ['overview', 'inbox', 'ambassadors', 'volunteers'],
   },
 ];
 

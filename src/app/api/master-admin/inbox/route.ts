@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import fs from 'fs/promises';
 import path from 'path';
+import { Resend } from 'resend';
 import { getSupabase } from '@/lib/supabase';
 import { resolveLiveMasterSession, hasPermission, hasSectionAccess } from '@/lib/masterAuth';
 
@@ -255,14 +256,14 @@ export async function POST(req: NextRequest) {
   }
 
   if (action === 'list-ambassadors') {
-    if (!hasPermission(session, 'inbox') && !hasPermission(session, 'certificates')) {
+    if (!hasSectionAccess(session, 'ambassadors') && !hasSectionAccess(session, 'inbox') && !hasPermission(session, 'certificates')) {
       return NextResponse.json({ error: 'غير مصرح' }, { status: 403 });
     }
     const { data, error } = await sb
       .from('ambassador_applications')
       .select('*')
       .order('created_at', { ascending: false })
-      .limit(200);
+      .limit(300);
 
     if (error) {
       return NextResponse.json({ items: [], warning: error.message, tableMissing: true });
@@ -271,7 +272,7 @@ export async function POST(req: NextRequest) {
   }
 
   if (action === 'update-ambassador') {
-    if (!hasPermission(session, 'inbox') && !hasPermission(session, 'certificates')) {
+    if (!hasPermission(session, 'ambassadors.review') && !hasPermission(session, 'inbox.review') && !hasPermission(session, 'certificates')) {
       return NextResponse.json({ error: 'غير مصرح' }, { status: 403 });
     }
     const id = String(body.id || '');
@@ -284,6 +285,134 @@ export async function POST(req: NextRequest) {
 
     const { error } = await sb.from('ambassador_applications').update(updates).eq('id', id);
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (action === 'delete-ambassador') {
+    if (!hasPermission(session, 'ambassadors.delete') && !hasPermission(session, 'inbox.review')) {
+      return NextResponse.json({ error: 'ليس لديك صلاحية حذف طلبات السفراء' }, { status: 403 });
+    }
+    const id = String(body.id || '');
+    if (!id) return NextResponse.json({ error: 'id مطلوب' }, { status: 400 });
+
+    const { error } = await sb.from('ambassador_applications').delete().eq('id', id);
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (action === 'list-volunteers') {
+    if (!hasSectionAccess(session, 'volunteers') && !hasSectionAccess(session, 'inbox') && !hasPermission(session, 'certificates')) {
+      return NextResponse.json({ error: 'غير مصرح' }, { status: 403 });
+    }
+    const { data, error } = await sb
+      .from('volunteer_applications')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(300);
+
+    if (error) {
+      return NextResponse.json({ items: [], warning: error.message, tableMissing: true });
+    }
+    return NextResponse.json({ items: data || [] });
+  }
+
+  if (action === 'update-volunteer') {
+    if (!hasPermission(session, 'volunteers.review') && !hasPermission(session, 'inbox.review') && !hasPermission(session, 'certificates')) {
+      return NextResponse.json({ error: 'غير مصرح' }, { status: 403 });
+    }
+    const id = String(body.id || '');
+    const status = String(body.status || 'reviewed');
+    const adminNote = typeof body.admin_note === 'string' ? body.admin_note : undefined;
+    if (!id) return NextResponse.json({ error: 'id مطلوب' }, { status: 400 });
+
+    const updates: Record<string, unknown> = { status };
+    if (adminNote !== undefined) updates.admin_note = adminNote;
+
+    const { error } = await sb.from('volunteer_applications').update(updates).eq('id', id);
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (action === 'delete-volunteer') {
+    if (!hasPermission(session, 'volunteers.delete') && !hasPermission(session, 'inbox.review')) {
+      return NextResponse.json({ error: 'ليس لديك صلاحية حذف طلبات التطوع' }, { status: 403 });
+    }
+    const id = String(body.id || '');
+    if (!id) return NextResponse.json({ error: 'id مطلوب' }, { status: 400 });
+
+    const { error } = await sb.from('volunteer_applications').delete().eq('id', id);
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (action === 'send-application-email') {
+    const targetType = body.targetType === 'ambassador' ? 'ambassador' : 'volunteer';
+    const hasEmailPerm =
+      targetType === 'ambassador'
+        ? hasPermission(session, 'ambassadors.email') || hasPermission(session, 'ambassadors.review') || hasPermission(session, 'inbox.review')
+        : hasPermission(session, 'volunteers.email') || hasPermission(session, 'volunteers.review') || hasPermission(session, 'inbox.review');
+
+    if (!hasEmailPerm) {
+      return NextResponse.json({ error: 'ليس لديك صلاحية إرسال إيميل للمتقدمين' }, { status: 403 });
+    }
+
+    const apiKey = process.env.RESEND_API_KEY;
+    if (!apiKey) {
+      return NextResponse.json({ error: 'مفتاح RESEND_API_KEY غير مضبوط على السيرفر' }, { status: 500 });
+    }
+
+    const to = String(body.to || '').trim();
+    const subject = String(body.subject || '').trim();
+    const message = String(body.message || '').trim();
+    const senderEmail = body.sender === 'info@molim.team' ? 'info@molim.team' : 'hr@molim.team';
+    const fromLabel =
+      senderEmail === 'hr@molim.team' ? 'الموارد البشرية - مُلِم <hr@molim.team>' : 'فريق مُلِم <info@molim.team>';
+
+    if (!to || !subject || !message) {
+      return NextResponse.json({ error: 'يرجى تعبئة البريد والعنوان ونص الرسالة' }, { status: 400 });
+    }
+
+    const esc = (s: string) =>
+      s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const htmlMessage = esc(message).replace(/\n/g, '<br />');
+
+    const html = `
+      <div dir="rtl" style="font-family: 'Segoe UI', Tahoma, Arial, sans-serif; background:#f8fafc; padding:24px; color:#0f172a;">
+        <div style="max-width:600px; margin:0 auto; background:#ffffff; border-radius:16px; overflow:hidden; border:1px solid #e2e8f0;">
+          <div style="background:linear-gradient(135deg,#1a3a6e,#0f2347); padding:20px 24px; color:#ffffff;">
+            <div style="font-size:18px; font-weight:800;">منصة مُلِم للمنح الدراسية</div>
+            <div style="font-size:12px; opacity:0.85; margin-top:4px;">${esc(subject)}</div>
+          </div>
+          <div style="padding:24px; font-size:15px; line-height:1.8; color:#1e293b;">
+            ${htmlMessage}
+          </div>
+          <div style="padding:14px 24px; background:#f1f5f9; font-size:12px; color:#64748b; text-align:center;">
+            هذه الرسالة مرسلة من إدارة منصة مُلِم • <a href="https://molim.team" style="color:#ff4500; text-decoration:none;">molim.team</a>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const resend = new Resend(apiKey);
+    const { error: sendErr } = await resend.emails.send({
+      from: fromLabel,
+      replyTo: senderEmail === 'hr@molim.team' ? 'HR@molim.team' : 'info@molim.team',
+      to: [to],
+      subject,
+      html,
+    });
+
+    if (sendErr) {
+      return NextResponse.json({ error: sendErr.message || 'فشل إرسال الإيميل' }, { status: 500 });
+    }
+
+    const id = String(body.id || '');
+    const nextStatus = typeof body.nextStatus === 'string' && body.nextStatus ? body.nextStatus : undefined;
+    if (id && nextStatus) {
+      const table = targetType === 'ambassador' ? 'ambassador_applications' : 'volunteer_applications';
+      await sb.from(table).update({ status: nextStatus }).eq('id', id);
+    }
+
     return NextResponse.json({ ok: true });
   }
 

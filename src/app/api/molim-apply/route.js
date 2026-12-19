@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { getSupabase } from '@/lib/supabase';
 
 // Simple in-memory rate limiting
 const rateLimitStore = new Map();
@@ -139,60 +140,89 @@ export async function POST(req) {
       });
     }
 
-    // 3. Prepare Airtable request
-    const airtableToken = process.env.AIRTABLE_APPLY_TOKEN;
-    const baseId = process.env.AIRTABLE_APPLY_BASE_ID;
-    const tableName = process.env.AIRTABLE_APPLY_TABLE_NAME;
-
-    if (!airtableToken || !baseId || !tableName) {
-      console.error('Airtable credentials are not properly configured.');
-      return NextResponse.json({ error: 'حدث خطأ في الخادم' }, {
-        status: 500,
-        headers: { 'Access-Control-Allow-Origin': 'https://molim.team' }
-      });
-    }
-
-    // Map exactly to Airtable columns
+    // 3. Persist to Supabase volunteer_applications (primary storage)
     const recordNotes = [
       notes ? String(notes).substring(0, 1800) : '',
       'مشترك في قناة مُلِم على تليجرام: نعم',
     ].filter(Boolean).join('\n');
 
-    const airtableFields = {
-      "الاسم الثلاثي": String(fullName).substring(0, 200),
-      "البريد الإلكتروني": String(email).substring(0, 200),
-      "رقم الهاتف": `${countryCode} ${phoneDigits}`.substring(0, 50),
-      "الجنسية - الدولة المقيم فيها": `${String(nationality).trim()} — ${String(residence).trim()}`.substring(0, 200),
-      "المجال الذي ترغب بالتطوع فيه": [department.trim()],
-      "المهارات والخبرات": skills.slice(0, 5),
-      "هل لديك أي خبرات أو مشاريع عملت عليها من قبل ويمكنك اخبارنا بها؟": String(experience).substring(0, 2000),
-      "هل سبق لك العمل مع فريق تطوعي من قبل أو لا؟": previousVolunteering,
-      "لماذا تريد التطوع في فريق مُلِم؟": String(reasonToVolunteer).substring(0, 2000),
-      "كم وقت تستطيع تخصيصه اسبوعيا للعمل مع فريق مُلِم؟": weeklyHours,
-      "رابط حساب التلجرام": `@${telegramHandle}`,
-      "رابط حساباتك بالسوشال ميديا": socialLinks ? String(socialLinks).substring(0, 2000) : '',
-      "ملاحظات مقدم الطلب": recordNotes
-    };
+    let savedToSupabase = false;
+    try {
+      const sb = getSupabase();
+      const { error: sbError } = await sb.from('volunteer_applications').insert({
+        full_name: String(fullName).trim().substring(0, 200),
+        email: String(email).trim().substring(0, 200),
+        phone: `${countryCode} ${phoneDigits}`.substring(0, 50),
+        nationality: String(nationality).trim().substring(0, 100),
+        residence: String(residence).trim().substring(0, 100),
+        department: String(department).trim().substring(0, 150),
+        skills: skills.slice(0, 5),
+        experience: String(experience).substring(0, 2000),
+        previous_volunteering: String(previousVolunteering),
+        reason_to_volunteer: String(reasonToVolunteer).substring(0, 2000),
+        weekly_hours: String(weeklyHours),
+        telegram_handle: `@${telegramHandle}`,
+        social_links: socialLinks ? String(socialLinks).substring(0, 2000) : '',
+        notes: recordNotes,
+        status: 'pending',
+      });
+      if (sbError) {
+        console.error('[Apply] Supabase insert error:', sbError);
+      } else {
+        savedToSupabase = true;
+      }
+    } catch (sbErr) {
+      console.error('[Apply] Supabase error:', sbErr?.message || sbErr);
+    }
 
-    const response = await fetch(`https://api.airtable.com/v0/${baseId}/${encodeURIComponent(tableName)}`, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${airtableToken}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        records: [
-          {
-            fields: airtableFields
-          }
-        ],
-        typecast: true
-      })
-    });
+    // 4. Optional Airtable mirror when configured
+    const airtableToken = process.env.AIRTABLE_APPLY_TOKEN;
+    const baseId = process.env.AIRTABLE_APPLY_BASE_ID;
+    const tableName = process.env.AIRTABLE_APPLY_TABLE_NAME;
 
-    if (!response.ok) {
-      const errorData = await response.json();
-      console.error('Airtable API Error:', errorData);
+    let savedToAirtable = false;
+    if (airtableToken && baseId && tableName) {
+      const airtableFields = {
+        "الاسم الثلاثي": String(fullName).substring(0, 200),
+        "البريد الإلكتروني": String(email).substring(0, 200),
+        "رقم الهاتف": `${countryCode} ${phoneDigits}`.substring(0, 50),
+        "الجنسية - الدولة المقيم فيها": `${String(nationality).trim()} — ${String(residence).trim()}`.substring(0, 200),
+        "المجال الذي ترغب بالتطوع فيه": [department.trim()],
+        "المهارات والخبرات": skills.slice(0, 5),
+        "هل لديك أي خبرات أو مشاريع عملت عليها من قبل ويمكنك اخبارنا بها؟": String(experience).substring(0, 2000),
+        "هل سبق لك العمل مع فريق تطوعي من قبل أو لا؟": previousVolunteering,
+        "لماذا تريد التطوع في فريق مُلِم؟": String(reasonToVolunteer).substring(0, 2000),
+        "كم وقت تستطيع تخصيصه اسبوعيا للعمل مع فريق مُلِم؟": weeklyHours,
+        "رابط حساب التلجرام": `@${telegramHandle}`,
+        "رابط حساباتك بالسوشال ميديا": socialLinks ? String(socialLinks).substring(0, 2000) : '',
+        "ملاحظات مقدم الطلب": recordNotes
+      };
+
+      const response = await fetch(`https://api.airtable.com/v0/${baseId}/${encodeURIComponent(tableName)}`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${airtableToken}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          records: [
+            {
+              fields: airtableFields
+            }
+          ],
+          typecast: true
+        })
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        console.error('Airtable API Error:', errorData);
+      } else {
+        savedToAirtable = true;
+      }
+    }
+
+    if (!savedToSupabase && !savedToAirtable) {
       return NextResponse.json({ error: 'فشل في إرسال الطلب، يرجى المحاولة لاحقاً' }, {
         status: 500,
         headers: { 'Access-Control-Allow-Origin': 'https://molim.team' }

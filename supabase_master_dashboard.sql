@@ -118,6 +118,31 @@ CREATE TABLE IF NOT EXISTS ambassador_applications (
 CREATE INDEX IF NOT EXISTS idx_ambassadors_status
   ON ambassador_applications (status, created_at DESC);
 
+-- 5b. طلبات التطوع الواردة من صفحة (/molim-apply)
+CREATE TABLE IF NOT EXISTS volunteer_applications (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  full_name TEXT NOT NULL,
+  email TEXT NOT NULL,
+  phone TEXT NOT NULL,
+  nationality TEXT NOT NULL,
+  residence TEXT NOT NULL,
+  department TEXT NOT NULL,
+  skills JSONB NOT NULL DEFAULT '[]'::jsonb,
+  experience TEXT NOT NULL,
+  previous_volunteering TEXT NOT NULL,
+  reason_to_volunteer TEXT NOT NULL,
+  weekly_hours TEXT NOT NULL,
+  telegram_handle TEXT NOT NULL,
+  social_links TEXT,
+  notes TEXT,
+  status TEXT NOT NULL DEFAULT 'pending',
+  admin_note TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_volunteers_status
+  ON volunteer_applications (status, created_at DESC);
+
 -- 6. التأكد من توافق جدول الشهادات (certificates) وجداول النظام القائمة
 CREATE TABLE IF NOT EXISTS certificates (
   id TEXT PRIMARY KEY,
@@ -166,6 +191,7 @@ ALTER TABLE admin_invites ENABLE ROW LEVEL SECURITY;
 ALTER TABLE contribute_submissions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE partnership_requests ENABLE ROW LEVEL SECURITY;
 ALTER TABLE ambassador_applications ENABLE ROW LEVEL SECURITY;
+ALTER TABLE volunteer_applications ENABLE ROW LEVEL SECURITY;
 ALTER TABLE certificates ENABLE ROW LEVEL SECURITY;
 ALTER TABLE rate_limits ENABLE ROW LEVEL SECURITY;
 ALTER TABLE support_feedback ENABLE ROW LEVEL SECURITY;
