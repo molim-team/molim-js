@@ -5,15 +5,18 @@ import Link from 'next/link';
 import {
   Bell,
   CheckCircle2,
+  Clock,
   Download,
   Edit3,
   ExternalLink,
   Handshake,
   ImageIcon,
+  KeyRound,
   Link2,
   Plus,
   RefreshCw,
   Save,
+  Shuffle,
   Trash2,
   Upload,
   UserCheck,
@@ -56,6 +59,19 @@ export interface TrainingMediaItem {
   description?: string;
   upcoming?: boolean;
   scheduledDate?: string;
+  attendanceCode?: string;
+  attendanceOpenedAt?: string;
+  attendanceClosedAt?: string;
+  attendanceManuallyClosed?: boolean;
+}
+
+export interface TrainingAttendanceRecord {
+  id: string;
+  program_id: string;
+  episode_id: string;
+  episode_title?: string;
+  email: string;
+  created_at: string;
 }
 
 export interface TrainingCreditItem {
@@ -111,6 +127,40 @@ interface TrainingTabProps {
   onNotify: (msg: string, type?: 'success' | 'error') => void;
 }
 
+const RANDOM_ARABIC_CODES = [
+  'طموح',
+  'ملمون',
+  'منحة',
+  'انطلاق',
+  'قبول',
+  'نجاح',
+  'سفر',
+  'إنجاز',
+  'أفق',
+  'مسار',
+  'تحدي',
+  'تميز',
+];
+
+function generateWeirdAttendanceCode(): string {
+  const mode = Math.floor(Math.random() * 3);
+  if (mode === 0) {
+    // 4-digit random number
+    return String(1000 + Math.floor(Math.random() * 9000));
+  }
+  if (mode === 1) {
+    // Random Arabic word
+    return RANDOM_ARABIC_CODES[Math.floor(Math.random() * RANDOM_ARABIC_CODES.length)];
+  }
+  // Mixed English + digits
+  const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const a = letters[Math.floor(Math.random() * letters.length)];
+  const b = letters[Math.floor(Math.random() * letters.length)];
+  const c = letters[Math.floor(Math.random() * letters.length)];
+  const num = 10 + Math.floor(Math.random() * 89);
+  return `${a}${b}${c}-${num}`;
+}
+
 export default function TrainingTab({
   token,
   permissions,
@@ -136,7 +186,9 @@ export default function TrainingTab({
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
   const [selectedProgramMap, setSelectedProgramMap] = useState<Record<string, string>>({});
   const [registrations, setRegistrations] = useState<TrainingRegistrationRecord[]>([]);
+  const [attendanceRecords, setAttendanceRecords] = useState<TrainingAttendanceRecord[]>([]);
   const [regFilterProgram, setRegFilterProgram] = useState('all');
+  const [regFilterTier, setRegFilterTier] = useState<'all' | 'full' | 'eligible' | 'below'>('all');
   const [loadingRegs, setLoadingRegs] = useState(false);
   const [regTableMissing, setRegTableMissing] = useState(false);
 
@@ -147,6 +199,7 @@ export default function TrainingTab({
         action: 'list-training-registrations',
       });
       setRegistrations(Array.isArray(res.items) ? res.items : []);
+      setAttendanceRecords(Array.isArray(res.attendance) ? res.attendance : []);
       setRegTableMissing(Boolean(res.tableMissing));
     } catch {
       // Ignore if unavailable
@@ -160,20 +213,70 @@ export default function TrainingTab({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
 
-  const filteredRegistrations =
+  const enrichedRegistrations = registrations.map((r) => {
+    const prog = programs.find((p) => p.id === r.program_id);
+    const totalEpisodes = prog?.items?.length || 0;
+    const attendedSet = new Set(
+      attendanceRecords
+        .filter(
+          (a) =>
+            a.program_id === r.program_id &&
+            a.email.toLowerCase() === r.email.toLowerCase()
+        )
+        .map((a) => a.episode_id)
+    );
+    const attendedCount = attendedSet.size;
+    const percent = totalEpisodes > 0 ? Math.round((attendedCount / totalEpisodes) * 100) : 0;
+    const tier: 'full' | 'eligible' | 'below' =
+      totalEpisodes > 0 && attendedCount >= totalEpisodes
+        ? 'full'
+        : percent >= 70
+          ? 'eligible'
+          : 'below';
+    return { ...r, totalEpisodes, attendedCount, percent, tier };
+  });
+
+  const programFilteredRegistrations =
     regFilterProgram === 'all'
-      ? registrations
-      : registrations.filter((r) => r.program_id === regFilterProgram);
+      ? enrichedRegistrations
+      : enrichedRegistrations.filter((r) => r.program_id === regFilterProgram);
+
+  const filteredRegistrations =
+    regFilterTier === 'all'
+      ? programFilteredRegistrations
+      : regFilterTier === 'eligible'
+        ? programFilteredRegistrations.filter((r) => r.tier === 'eligible' || r.tier === 'full')
+        : programFilteredRegistrations.filter((r) => r.tier === regFilterTier);
 
   const exportRegistrationsCsv = () => {
-    const headers = ['الاسم بالعربي', 'الاسم بالإنجليزي', 'البريد الإلكتروني', 'البرنامج التدريبي', 'تاريخ التسجيل'];
-    const escapeCell = (v: string) => `"${String(v || '').replace(/"/g, '""')}"`;
+    const headers = [
+      'الاسم بالعربي',
+      'الاسم بالإنجليزي',
+      'البريد الإلكتروني',
+      'البرنامج التدريبي',
+      'الحلقات المحضورة',
+      'إجمالي الحلقات',
+      'النسبة %',
+      'الاستحقاق',
+      'تاريخ التسجيل',
+    ];
+    const escapeCell = (v: string | number) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const tierLabel = (t: 'full' | 'eligible' | 'below') =>
+      t === 'full'
+        ? 'حضور كامل 100% (شهادة إتمام + شكر/تميز)'
+        : t === 'eligible'
+          ? 'مؤهل للشهادة (70%+)'
+          : 'أقل من 70%';
     const rows = filteredRegistrations.map((r) =>
       [
         r.full_name_ar,
         r.full_name_en,
         r.email,
         r.program_title,
+        r.attendedCount,
+        r.totalEpisodes,
+        `${r.percent}%`,
+        tierLabel(r.tier),
         new Date(r.created_at).toLocaleString('ar-SA'),
       ]
         .map(escapeCell)
@@ -184,7 +287,7 @@ export default function TrainingTab({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `training-registrations-${regFilterProgram}.csv`;
+    a.download = `training-registrations-${regFilterProgram}-${regFilterTier}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -683,6 +786,100 @@ export default function TrainingTab({
                   />
                 )}
               </div>
+
+              {/* 24h Attendance Code & Open/Close Controls */}
+              {(() => {
+                const openedMs = item.attendanceOpenedAt ? new Date(item.attendanceOpenedAt).getTime() : 0;
+                const closedMs = item.attendanceClosedAt
+                  ? new Date(item.attendanceClosedAt).getTime()
+                  : openedMs
+                    ? openedMs + 24 * 60 * 60 * 1000
+                    : 0;
+                const isOpenNow = openedMs > 0 && !item.attendanceManuallyClosed && Date.now() <= closedMs;
+                const isExpiredNow = openedMs > 0 && (Boolean(item.attendanceManuallyClosed) || Date.now() > closedMs);
+
+                return (
+                  <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200/60 dark:border-white/5">
+                    <div className="flex items-center gap-1.5 flex-1 min-w-[220px]">
+                      <KeyRound className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      <input
+                        type="text"
+                        value={item.attendanceCode || ''}
+                        placeholder="كود حضور الحلقة (أرقام أو كلمة عربية/إنجليزية)"
+                        onChange={(e) => {
+                          const next = [...(editing.items || [])];
+                          next[idx] = { ...item, attendanceCode: e.target.value };
+                          setEditing({ ...editing, items: next });
+                        }}
+                        className="flex-1 px-2.5 py-1 rounded-lg border border-emerald-300/70 dark:border-emerald-500/30 bg-white dark:bg-[#0f172a] text-xs font-bold"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = [...(editing.items || [])];
+                          next[idx] = { ...item, attendanceCode: generateWeirdAttendanceCode() };
+                          setEditing({ ...editing, items: next });
+                        }}
+                        title="توليد كود عشوائي (رقم أو كلمة)"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-200/80 dark:bg-white/10 hover:bg-slate-300 dark:hover:bg-white/15 text-[11px] font-bold shrink-0"
+                      >
+                        <Shuffle className="w-3 h-3" />
+                        <span>عشوائي</span>
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {isOpenNow ? (
+                        <>
+                          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold">
+                            <Clock className="w-3 h-3" />
+                            مفتوح حتى {new Date(closedMs).toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' })}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = [...(editing.items || [])];
+                              next[idx] = { ...item, attendanceManuallyClosed: true };
+                              setEditing({ ...editing, items: next });
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-rose-500/15 text-rose-600 dark:text-rose-400 text-[11px] font-bold"
+                          >
+                            إغلاق الآن
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          {isExpiredNow && (
+                            <span className="px-2 py-1 rounded-lg bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[11px] font-bold">
+                              انتهت الـ 24 ساعة
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const now = new Date();
+                              const closed = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+                              const next = [...(editing.items || [])];
+                              next[idx] = {
+                                ...item,
+                                attendanceCode: item.attendanceCode?.trim() || generateWeirdAttendanceCode(),
+                                attendanceOpenedAt: now.toISOString(),
+                                attendanceClosedAt: closed.toISOString(),
+                                attendanceManuallyClosed: false,
+                              };
+                              setEditing({ ...editing, items: next });
+                            }}
+                            className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold"
+                          >
+                            <Clock className="w-3 h-3" />
+                            <span>{isExpiredNow ? 'إعادة فتح (24 ساعة)' : 'فتح الحضور (24 ساعة)'}</span>
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           ))}
         </div>
@@ -1298,9 +1495,41 @@ export default function TrainingTab({
             </div>
           )}
 
+          {/* Eligibility Tier Filters */}
+          <div className="flex flex-wrap items-center gap-2">
+            {[
+              { id: 'all' as const, label: `الكل (${programFilteredRegistrations.length})` },
+              {
+                id: 'full' as const,
+                label: `🏆 حضور كامل 100% (${programFilteredRegistrations.filter((r) => r.tier === 'full').length})`,
+              },
+              {
+                id: 'eligible' as const,
+                label: `✅ مؤهل للشهادة 70%+ (${programFilteredRegistrations.filter((r) => r.tier === 'eligible' || r.tier === 'full').length})`,
+              },
+              {
+                id: 'below' as const,
+                label: `⏳ أقل من 70% (${programFilteredRegistrations.filter((r) => r.tier === 'below').length})`,
+              },
+            ].map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setRegFilterTier(t.id)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
+                  regFilterTier === t.id
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-200'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
           {filteredRegistrations.length === 0 ? (
             <div className="p-8 text-center rounded-2xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 text-sm text-slate-500">
-              لا يوجد مسجّلون في هذا البرنامج حتى الآن.
+              لا يوجد مسجّلون مطابقون لهذه الفلترة حتى الآن.
             </div>
           ) : (
             <div className="rounded-2xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 overflow-x-auto">
@@ -1311,8 +1540,9 @@ export default function TrainingTab({
                     <th className="py-3 px-4 font-bold">الاسم بالعربي</th>
                     <th className="py-3 px-4 font-bold">الاسم بالإنجليزي</th>
                     <th className="py-3 px-4 font-bold">البريد الإلكتروني</th>
+                    <th className="py-3 px-4 font-bold">الحضور</th>
+                    <th className="py-3 px-4 font-bold">الاستحقاق</th>
                     <th className="py-3 px-4 font-bold">البرنامج</th>
-                    <th className="py-3 px-4 font-bold">التاريخ</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-white/5">
@@ -1322,10 +1552,25 @@ export default function TrainingTab({
                       <td className="py-2.5 px-4 font-bold text-slate-900 dark:text-white">{r.full_name_ar}</td>
                       <td className="py-2.5 px-4 font-semibold" dir="ltr">{r.full_name_en}</td>
                       <td className="py-2.5 px-4 text-sky-600 dark:text-sky-400" dir="ltr">{r.email}</td>
-                      <td className="py-2.5 px-4">{r.program_title}</td>
-                      <td className="py-2.5 px-4 text-slate-500">
-                        {new Date(r.created_at).toLocaleDateString('ar-SA')}
+                      <td className="py-2.5 px-4 font-bold whitespace-nowrap">
+                        {r.attendedCount} / {r.totalEpisodes} ({r.percent}%)
                       </td>
+                      <td className="py-2.5 px-4 whitespace-nowrap">
+                        {r.tier === 'full' ? (
+                          <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 font-bold">
+                            🏆 حضور كامل 100%
+                          </span>
+                        ) : r.tier === 'eligible' ? (
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-bold">
+                            ✅ مؤهل للشهادة
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-white/10 text-slate-500 font-semibold">
+                            ⏳ أقل من 70%
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-4">{r.program_title}</td>
                     </tr>
                   ))}
                 </tbody>

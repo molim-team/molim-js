@@ -232,3 +232,20 @@ CREATE TABLE IF NOT EXISTS training_registrations (
 
 CREATE INDEX IF NOT EXISTS idx_training_registrations_program
   ON training_registrations (program_id, created_at DESC);
+
+
+-- ============================================================
+-- 8. تسجيل حضور حلقات البرامج التدريبية (24 ساعة + كود الحلقة)
+-- ============================================================
+CREATE TABLE IF NOT EXISTS training_attendance (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  program_id TEXT NOT NULL,
+  episode_id TEXT NOT NULL,
+  episode_title TEXT,
+  email TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT uq_training_attendance_entry UNIQUE (program_id, episode_id, email)
+);
+
+CREATE INDEX IF NOT EXISTS idx_training_attendance_program_email
+  ON training_attendance (program_id, email);

@@ -20,5 +20,18 @@ export default async function TrainingProgramPage({ params }) {
   const trainingData = await getLiveTrainingData();
   const program = (trainingData.programs || []).find((p) => p.id === id && p.active !== false);
   if (!program) notFound();
-  return <TrainingProgramClient program={program} />;
+
+  // Strip secret attendanceCode before sending to client so nobody can inspect it in DevTools
+  const safeProgram = {
+    ...program,
+    items: (program.items || []).map((item) => {
+      const { attendanceCode, ...rest } = item || {};
+      return {
+        ...rest,
+        hasAttendanceCode: Boolean(attendanceCode && String(attendanceCode).trim()),
+      };
+    }),
+  };
+
+  return <TrainingProgramClient program={safeProgram} />;
 }

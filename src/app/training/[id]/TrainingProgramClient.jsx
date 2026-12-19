@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   AlertCircle,
@@ -16,6 +16,7 @@ import {
   HelpCircle,
   HeartHandshake,
   ImagePlus,
+  KeyRound,
   Layers,
   Link2,
   ListVideo,
@@ -615,6 +616,11 @@ function TrainingRegisterModal({ program, onClose }) {
       if (!res.ok) {
         throw new Error(data.error || 'تعذر إتمام التسجيل حالياً، يرجى المحاولة لاحقاً.');
       }
+      try {
+        localStorage.setItem('molim_training_email', email.trim().toLowerCase());
+      } catch {
+        // Ignore storage errors
+      }
       setSuccessMsg(
         data.message ||
           'تم تسجيلك في البرنامج التدريبي بنجاح! ستصلك الشهادة على بريدك الإلكتروني عند إتمام البرنامج 🎉'
@@ -759,6 +765,213 @@ function TrainingRegisterModal({ program, onClose }) {
   );
 }
 
+function formatRemaining24h(closedAtMs, nowMs) {
+  const diff = closedAtMs - nowMs;
+  if (diff <= 0) return '';
+  const totalMinutes = Math.floor(diff / 60000);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  if (hours > 0) return `متبقي ${hours}س ${minutes}د`;
+  return `متبقي ${Math.max(1, minutes)} دقيقة`;
+}
+
+function AttendanceCheckInModal({ program, episode, onClose, onOpenRegister }) {
+  const [email, setEmail] = useState(() => {
+    if (typeof window === 'undefined') return '';
+    try {
+      return localStorage.getItem('molim_training_email') || '';
+    } catch {
+      return '';
+    }
+  });
+  const [code, setCode] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const [notRegistered, setNotRegistered] = useState(false);
+  const [successMsg, setSuccessMsg] = useState('');
+
+  const closedAtMs = episode.attendanceClosedAt
+    ? new Date(episode.attendanceClosedAt).getTime()
+    : episode.attendanceOpenedAt
+      ? new Date(episode.attendanceOpenedAt).getTime() + 24 * 60 * 60 * 1000
+      : 0;
+  const isExpired =
+    Boolean(episode.attendanceManuallyClosed) || (closedAtMs > 0 && Date.now() > closedAtMs);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    setNotRegistered(false);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setError('يرجى إدخال بريدك الإلكتروني المسجّل في البرنامج.');
+      return;
+    }
+    if (!code.trim()) {
+      setError('يرجى كتابة كود الحلقة (الكلمة أو الرقم المذكور في الحلقة).');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await fetch('/api/training-attendance', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          programId: program.id,
+          episodeId: episode.id,
+          email: email.trim(),
+          code: code.trim(),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (data.notRegistered) setNotRegistered(true);
+        throw new Error(data.error || 'تعذر تسجيل الحضور.');
+      }
+      try {
+        localStorage.setItem('molim_training_email', email.trim().toLowerCase());
+      } catch {
+        // Ignore
+      }
+      setSuccessMsg(data.message || 'تم تسجيل حضورك بنجاح 🎉');
+    } catch (err) {
+      setError(err.message || 'حدث خطأ أثناء تسجيل الحضور.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+      dir="rtl"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-md rounded-3xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 shadow-2xl overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="px-6 py-4 bg-gradient-to-l from-emerald-700 to-emerald-900 text-white flex items-center justify-between gap-3">
+          <div>
+            <h2 className="font-black text-base sm:text-lg flex items-center gap-2">
+              <KeyRound className="w-5 h-5 text-amber-300" />
+              <span>تسجيل حضور الحلقة</span>
+            </h2>
+            <p className="text-xs text-emerald-100 mt-0.5 line-clamp-1">{episode.title}</p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="إغلاق"
+            className="w-8 h-8 rounded-xl bg-white/15 hover:bg-white/25 flex items-center justify-center transition cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-6">
+          {isExpired ? (
+            <div className="p-5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-700/50 text-amber-900 dark:text-amber-200 text-center space-y-3">
+              <Clock className="w-10 h-10 text-amber-500 mx-auto" />
+              <p className="font-black text-base">راحت عليك يا عسل 😅</p>
+              <p className="text-xs leading-relaxed">
+                انتهت مهلة الـ 24 ساعة لتسجيل حضور هذه الحلقة وأُغلق التسجيل تلقائياً. لا تفوّت الحلقات القادمة!
+              </p>
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold cursor-pointer"
+              >
+                حسناً
+              </button>
+            </div>
+          ) : successMsg ? (
+            <div className="p-5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 text-center space-y-3">
+              <CheckCircle2 className="w-10 h-10 text-emerald-600 dark:text-emerald-400 mx-auto" />
+              <p className="font-bold text-sm sm:text-base">{successMsg}</p>
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+              >
+                إغلاق
+              </button>
+            </div>
+          ) : (
+            <form onSubmit={handleSubmit} className="space-y-4">
+              {error && (
+                <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-semibold space-y-2">
+                  <p>{error}</p>
+                  {notRegistered && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenRegister();
+                      }}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#ff4500] text-white text-[11px] font-bold cursor-pointer"
+                    >
+                      <UserPlus className="w-3.5 h-3.5" />
+                      سجّل في البرنامج الآن
+                    </button>
+                  )}
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-bold text-slate-800 dark:text-slate-100 mb-1">
+                  البريد الإلكتروني المسجّل في البرنامج *
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="name@example.com"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-sm"
+                  dir="ltr"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-800 dark:text-slate-100 mb-1">
+                  كود الحلقة (الكلمة أو الرقم المذكور في الحلقة) *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                  placeholder="اكتب كود الحلقة هنا..."
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-sm font-bold"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-white/10 text-xs font-bold text-slate-600 dark:text-slate-300 cursor-pointer"
+                >
+                  إلغاء
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm transition disabled:opacity-50 cursor-pointer"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>{submitting ? 'جاري التأكيد...' : 'تأكيد الحضور'}</span>
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function TrainingProgramClient({ program }) {
   const items = useMemo(
     () =>
@@ -805,6 +1018,13 @@ export default function TrainingProgramClient({ program }) {
   const [answers, setAnswers] = useState({});
   const [submitted, setSubmitted] = useState(false);
   const [showRegisterModal, setShowRegisterModal] = useState(false);
+  const [attendanceEpisode, setAttendanceEpisode] = useState(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(Date.now()), 60000);
+    return () => clearInterval(timer);
+  }, []);
 
   const stripRef = useRef(null);
 
@@ -1059,8 +1279,8 @@ export default function TrainingProgramClient({ program }) {
                         const isUpcoming = Boolean(item.upcoming);
                         const href = normalizeExternalUrl(item.url);
                         const isClickable = Boolean(href);
-                        const CardTag = isClickable ? 'a' : 'div';
-                        const cardProps = isClickable
+                        const LinkTag = isClickable ? 'a' : 'div';
+                        const linkProps = isClickable
                           ? {
                               href,
                               target: '_blank',
@@ -1068,118 +1288,168 @@ export default function TrainingProgramClient({ program }) {
                             }
                           : {};
 
+                        const openedAtMs = item.attendanceOpenedAt
+                          ? new Date(item.attendanceOpenedAt).getTime()
+                          : 0;
+                        const closedAtMs = item.attendanceClosedAt
+                          ? new Date(item.attendanceClosedAt).getTime()
+                          : openedAtMs
+                            ? openedAtMs + 24 * 60 * 60 * 1000
+                            : 0;
+                        const isAttendanceOpen =
+                          openedAtMs > 0 && !item.attendanceManuallyClosed && nowMs <= closedAtMs;
+                        const isAttendanceExpired =
+                          openedAtMs > 0 && (Boolean(item.attendanceManuallyClosed) || nowMs > closedAtMs);
+                        const remainingLabel = isAttendanceOpen
+                          ? formatRemaining24h(closedAtMs, nowMs)
+                          : '';
+
                         return (
-                          <CardTag
+                          <div
                             key={item.id || `${item.url}-${idx}`}
-                            {...cardProps}
                             className={`group w-[275px] sm:w-[305px] shrink-0 snap-start rounded-2xl overflow-hidden bg-slate-50 dark:bg-[#162033] border transition-all flex flex-col ${
                               isUpcoming
                                 ? 'border-amber-400/70 dark:border-amber-500/40'
-                                : 'border-slate-200/80 dark:border-white/10'
-                            } ${
-                              isClickable
-                                ? 'hover:border-[#ff4500] hover:shadow-md cursor-pointer'
-                                : 'opacity-95'
-                            }`}
+                                : isAttendanceOpen
+                                  ? 'border-emerald-500/70 dark:border-emerald-400/50'
+                                  : 'border-slate-200/80 dark:border-white/10'
+                            } hover:border-[#ff4500] hover:shadow-md`}
                           >
-                            <div className="relative aspect-video bg-slate-900 overflow-hidden">
-                              {item.thumbnail ? (
-                                <img
-                                  src={item.thumbnail}
-                                  alt={item.title}
-                                  loading="lazy"
-                                  className={`w-full h-full object-cover transition-transform duration-300 ${
-                                    isUpcoming ? 'opacity-65' : 'group-hover:scale-105'
-                                  }`}
-                                />
-                              ) : (
-                                <div className="w-full h-full bg-gradient-to-bl from-[#1a3a6e] to-[#0f2447] flex flex-col items-center justify-center text-white/80 gap-2">
-                                  {isUpcoming ? (
-                                    <Clock className="w-9 h-9 text-amber-400" />
-                                  ) : (
-                                    <TypeIcon className="w-9 h-9" />
-                                  )}
-                                  {isUpcoming && (
-                                    <span className="text-xs font-bold text-amber-300">
-                                      {item.scheduledDate ? `قريباً · ${item.scheduledDate}` : 'قريباً'}
-                                    </span>
-                                  )}
-                                </div>
-                              )}
-
-                              <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-md bg-black/75 text-white text-[11px] font-bold">
-                                #{String(idx + 1).padStart(2, '0')}
-                              </span>
-
-                              {isUpcoming ? (
-                                <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-amber-500 text-slate-950 shadow-sm">
-                                  <Clock className="w-3 h-3" />
-                                  قريباً
-                                </span>
-                              ) : (
-                                <span
-                                  className={`absolute top-2.5 left-2.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold ${meta.badgeClass}`}
-                                >
-                                  <TypeIcon className="w-3 h-3" />
-                                  {meta.label}
-                                </span>
-                              )}
-
-                              {isUpcoming && item.scheduledDate ? (
-                                <span className="absolute bottom-2 left-2 px-2.5 py-0.5 rounded bg-amber-500/95 text-slate-950 text-[11px] font-bold">
-                                  {item.scheduledDate}
-                                </span>
-                              ) : (
-                                item.duration && (
-                                  <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded bg-black/80 text-white text-[11px] font-bold">
-                                    {item.duration}
-                                  </span>
-                                )
-                              )}
-
-                              {!isUpcoming && isClickable && (
-                                <div className="absolute inset-0 bg-black/0 group-hover:bg-black/25 transition-colors flex items-center justify-center">
-                                  <span className="w-11 h-11 rounded-full bg-[#ff4500]/95 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 scale-90 group-hover:scale-100 transition-all shadow-lg">
-                                    <Play className="w-5 h-5" fill="currentColor" />
-                                  </span>
-                                </div>
-                              )}
-                            </div>
-
-                            <div className="p-4 flex-1 flex flex-col justify-between gap-2">
-                              <div>
-                                <h3 className="font-bold text-sm sm:text-base text-[#1a3a6e] dark:text-white group-hover:text-[#ff4500] transition-colors line-clamp-2">
-                                  {item.title}
-                                </h3>
-                                {item.description && (
-                                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 line-clamp-2">
-                                    {item.description}
-                                  </p>
+                            <LinkTag
+                              {...linkProps}
+                              className={`flex-1 flex flex-col ${isClickable ? 'cursor-pointer' : 'opacity-95'}`}
+                            >
+                              <div className="relative aspect-video bg-slate-900 overflow-hidden">
+                                {item.thumbnail ? (
+                                  <img
+                                    src={item.thumbnail}
+                                    alt={item.title}
+                                    loading="lazy"
+                                    className={`w-full h-full object-cover transition-transform duration-300 ${
+                                      isUpcoming ? 'opacity-75' : 'group-hover:scale-105'
+                                    }`}
+                                  />
+                                ) : (
+                                  <div className="w-full h-full bg-gradient-to-bl from-[#1a3a6e] to-[#0f2447] flex flex-col items-center justify-center text-white/80 gap-2">
+                                    {isUpcoming ? (
+                                      <Clock className="w-9 h-9 text-amber-400" />
+                                    ) : (
+                                      <TypeIcon className="w-9 h-9" />
+                                    )}
+                                    {isUpcoming && (
+                                      <span className="text-xs font-bold text-amber-300">
+                                        {item.scheduledDate ? `قريباً · ${item.scheduledDate}` : 'قريباً'}
+                                      </span>
+                                    )}
+                                  </div>
                                 )}
-                              </div>
 
-                              <div className="pt-2 flex items-center justify-end text-xs font-bold gap-1">
+                                <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-md bg-black/75 text-white text-[11px] font-bold">
+                                  #{String(idx + 1).padStart(2, '0')}
+                                </span>
+
                                 {isUpcoming ? (
-                                  isClickable ? (
-                                    <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400">
-                                      <span>قريباً — فتح التذكير</span>
-                                      <ExternalLink className="w-3.5 h-3.5" />
-                                    </span>
-                                  ) : (
-                                    <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400">
-                                      <Clock className="w-3.5 h-3.5" />
-                                      <span>{item.scheduledDate ? `قريباً · ${item.scheduledDate}` : 'قريباً — لم ينزل بعد'}</span>
+                                  <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-amber-500 text-slate-950 shadow-sm">
+                                    <Clock className="w-3 h-3" />
+                                    قريباً
+                                  </span>
+                                ) : (
+                                  <span
+                                    className={`absolute top-2.5 left-2.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold ${meta.badgeClass}`}
+                                  >
+                                    <TypeIcon className="w-3 h-3" />
+                                    {meta.label}
+                                  </span>
+                                )}
+
+                                {isUpcoming && item.scheduledDate ? (
+                                  <span className="absolute bottom-2 left-2 px-2.5 py-0.5 rounded bg-amber-500/95 text-slate-950 text-[11px] font-bold">
+                                    {item.scheduledDate}
+                                  </span>
+                                ) : (
+                                  item.duration && (
+                                    <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded bg-black/80 text-white text-[11px] font-bold">
+                                      {item.duration}
                                     </span>
                                   )
-                                ) : (
-                                  <span className="inline-flex items-center gap-1 text-[#ff4500]">
-                                    <span>{item.type === 'link' ? 'فتح الرابط' : 'مشاهدة على يوتيوب'}</span>
-                                    <ExternalLink className="w-3.5 h-3.5" />
-                                  </span>
+                                )}
+
+                                {!isUpcoming && isClickable && (
+                                  <div className="absolute inset-0 bg-black/0 group-hover:bg-black/25 transition-colors flex items-center justify-center">
+                                    <span className="w-11 h-11 rounded-full bg-[#ff4500]/95 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 scale-90 group-hover:scale-100 transition-all shadow-lg">
+                                      <Play className="w-5 h-5" fill="currentColor" />
+                                    </span>
+                                  </div>
                                 )}
                               </div>
-                            </div>
-                          </CardTag>
+
+                              <div className="p-4 flex-1 flex flex-col justify-between gap-2">
+                                <div>
+                                  <h3 className="font-bold text-sm sm:text-base text-[#1a3a6e] dark:text-white group-hover:text-[#ff4500] transition-colors line-clamp-2">
+                                    {item.title}
+                                  </h3>
+                                  {item.description && (
+                                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 line-clamp-2">
+                                      {item.description}
+                                    </p>
+                                  )}
+                                </div>
+
+                                <div className="pt-2 flex items-center justify-end text-xs font-bold gap-1">
+                                  {isUpcoming ? (
+                                    isClickable ? (
+                                      <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400">
+                                        <span>قريباً — فتح التذكير</span>
+                                        <ExternalLink className="w-3.5 h-3.5" />
+                                      </span>
+                                    ) : (
+                                      <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400">
+                                        <Clock className="w-3.5 h-3.5" />
+                                        <span>{item.scheduledDate ? `قريباً · ${item.scheduledDate}` : 'قريباً — لم ينزل بعد'}</span>
+                                      </span>
+                                    )
+                                  ) : (
+                                    <span className="inline-flex items-center gap-1 text-[#ff4500]">
+                                      <span>{item.type === 'link' ? 'فتح الرابط' : 'مشاهدة على يوتيوب'}</span>
+                                      <ExternalLink className="w-3.5 h-3.5" />
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </LinkTag>
+
+                            {/* Attendance 24h Check-in Bar */}
+                            {(isAttendanceOpen || isAttendanceExpired) && (
+                              <div className="px-4 pb-3.5 pt-2 border-t border-slate-200/70 dark:border-white/10">
+                                {isAttendanceOpen ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => setAttendanceEpisode(item)}
+                                    className="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-between gap-2 transition cursor-pointer shadow-xs"
+                                  >
+                                    <span className="inline-flex items-center gap-1.5">
+                                      <KeyRound className="w-3.5 h-3.5" />
+                                      <span>سجّل حضور الحلقة</span>
+                                    </span>
+                                    {remainingLabel && (
+                                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-black/20">
+                                        {remainingLabel}
+                                      </span>
+                                    )}
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => setAttendanceEpisode(item)}
+                                    className="w-full py-1.5 px-3 rounded-xl bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer hover:bg-amber-500/25 transition"
+                                  >
+                                    <Clock className="w-3.5 h-3.5" />
+                                    <span>راحت عليك يا عسل 😅 (انتهت الـ 24 ساعة)</span>
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </div>
                         );
                       })}
                     </div>
@@ -1382,6 +1652,15 @@ export default function TrainingProgramClient({ program }) {
         <TrainingRegisterModal
           program={program}
           onClose={() => setShowRegisterModal(false)}
+        />
+      )}
+
+      {attendanceEpisode && (
+        <AttendanceCheckInModal
+          program={program}
+          episode={attendanceEpisode}
+          onClose={() => setAttendanceEpisode(null)}
+          onOpenRegister={() => setShowRegisterModal(true)}
         />
       )}
     </main>

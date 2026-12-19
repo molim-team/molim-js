@@ -244,9 +244,16 @@ export async function POST(req: NextRequest) {
       .limit(1000);
 
     if (error) {
-      return NextResponse.json({ items: [], warning: error.message, tableMissing: true });
+      return NextResponse.json({ items: [], attendance: [], warning: error.message, tableMissing: true });
     }
-    return NextResponse.json({ items: data || [] });
+
+    const { data: attData } = await sb
+      .from('training_attendance')
+      .select('id, program_id, episode_id, episode_title, email, created_at')
+      .order('created_at', { ascending: false })
+      .limit(5000);
+
+    return NextResponse.json({ items: data || [], attendance: attData || [] });
   }
 
   if (action === 'list-certificates') {
