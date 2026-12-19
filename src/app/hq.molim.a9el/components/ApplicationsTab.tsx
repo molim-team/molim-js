@@ -111,6 +111,10 @@ const AMBASSADOR_TRACKS = [
 ];
 
 const STATUS_META: Record<string, { label: string; cls: string }> = {
+  new: {
+    label: 'جديد',
+    cls: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30',
+  },
   pending: {
     label: 'جديد',
     cls: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30',
@@ -657,7 +661,9 @@ export default function ApplicationsTab({
                       <span className="truncate">
                         {isAmbassador(item)
                           ? `${item.country} (${item.city})`
-                          : `${item.nationality} — ${item.residence}`}
+                          : item.residence
+                            ? `${item.nationality} — ${item.residence}`
+                            : item.nationality}
                       </span>
                     </p>
                     <p className="flex items-center gap-1.5">
@@ -779,7 +785,9 @@ export default function ApplicationsTab({
                       <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
                       {isAmbassador(item)
                         ? `${item.nationality} — ${item.country} (${item.city})`
-                        : `${item.nationality} — ${item.residence}`}
+                        : item.residence
+                          ? `${item.nationality} — ${item.residence}`
+                          : item.nationality}
                     </span>
                   </div>
 

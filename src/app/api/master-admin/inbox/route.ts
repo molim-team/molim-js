@@ -104,7 +104,22 @@ export async function POST(req: NextRequest) {
     if (error) {
       return NextResponse.json({ items: [], warning: error.message, tableMissing: true });
     }
-    return NextResponse.json({ items: data || [] });
+    const normalized = (data || []).map((row) => {
+      const fields = Array.isArray(row.volunteer_fields)
+        ? row.volunteer_fields
+        : row.volunteer_fields
+          ? [String(row.volunteer_fields)]
+          : [];
+      return {
+        ...row,
+        department: row.department || fields.join('، ') || 'غير محدد',
+        telegram_handle: row.telegram_handle || row.telegram_link || '',
+        admin_note: row.admin_note ?? row.internal_notes ?? '',
+        residence: row.residence || '',
+        status: row.status === 'new' ? 'pending' : (row.status || 'pending'),
+      };
+    });
+    return NextResponse.json({ items: normalized });
   }
 
   if (action === 'update-contribution') {
@@ -125,7 +140,7 @@ export async function POST(req: NextRequest) {
     if (!id) return NextResponse.json({ error: 'id مطلوب' }, { status: 400 });
 
     const updates: Record<string, unknown> = { status };
-    if (adminNote !== undefined) updates.admin_note = adminNote;
+    if (adminNote !== undefined) updates.internal_notes = adminNote;
 
     // Auto-cleanup proof screenshot on approval/conversion (and unused logo on rejection) to save storage
     if (['approved', 'converted', 'rejected'].includes(status)) {
@@ -235,7 +250,22 @@ export async function POST(req: NextRequest) {
     if (error) {
       return NextResponse.json({ items: [], warning: error.message, tableMissing: true });
     }
-    return NextResponse.json({ items: data || [] });
+    const normalized = (data || []).map((row) => {
+      const fields = Array.isArray(row.volunteer_fields)
+        ? row.volunteer_fields
+        : row.volunteer_fields
+          ? [String(row.volunteer_fields)]
+          : [];
+      return {
+        ...row,
+        department: row.department || fields.join('، ') || 'غير محدد',
+        telegram_handle: row.telegram_handle || row.telegram_link || '',
+        admin_note: row.admin_note ?? row.internal_notes ?? '',
+        residence: row.residence || '',
+        status: row.status === 'new' ? 'pending' : (row.status || 'pending'),
+      };
+    });
+    return NextResponse.json({ items: normalized });
   }
 
   if (action === 'update-partnership') {
@@ -248,7 +278,7 @@ export async function POST(req: NextRequest) {
     if (!id) return NextResponse.json({ error: 'id مطلوب' }, { status: 400 });
 
     const updates: Record<string, unknown> = { status };
-    if (adminNote !== undefined) updates.admin_note = adminNote;
+    if (adminNote !== undefined) updates.internal_notes = adminNote;
 
     const { error } = await sb.from('partnership_requests').update(updates).eq('id', id);
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
@@ -268,7 +298,22 @@ export async function POST(req: NextRequest) {
     if (error) {
       return NextResponse.json({ items: [], warning: error.message, tableMissing: true });
     }
-    return NextResponse.json({ items: data || [] });
+    const normalized = (data || []).map((row) => {
+      const fields = Array.isArray(row.volunteer_fields)
+        ? row.volunteer_fields
+        : row.volunteer_fields
+          ? [String(row.volunteer_fields)]
+          : [];
+      return {
+        ...row,
+        department: row.department || fields.join('، ') || 'غير محدد',
+        telegram_handle: row.telegram_handle || row.telegram_link || '',
+        admin_note: row.admin_note ?? row.internal_notes ?? '',
+        residence: row.residence || '',
+        status: row.status === 'new' ? 'pending' : (row.status || 'pending'),
+      };
+    });
+    return NextResponse.json({ items: normalized });
   }
 
   if (action === 'update-ambassador') {
@@ -281,7 +326,7 @@ export async function POST(req: NextRequest) {
     if (!id) return NextResponse.json({ error: 'id مطلوب' }, { status: 400 });
 
     const updates: Record<string, unknown> = { status };
-    if (adminNote !== undefined) updates.admin_note = adminNote;
+    if (adminNote !== undefined) updates.internal_notes = adminNote;
 
     const { error } = await sb.from('ambassador_applications').update(updates).eq('id', id);
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
@@ -313,7 +358,22 @@ export async function POST(req: NextRequest) {
     if (error) {
       return NextResponse.json({ items: [], warning: error.message, tableMissing: true });
     }
-    return NextResponse.json({ items: data || [] });
+    const normalized = (data || []).map((row) => {
+      const fields = Array.isArray(row.volunteer_fields)
+        ? row.volunteer_fields
+        : row.volunteer_fields
+          ? [String(row.volunteer_fields)]
+          : [];
+      return {
+        ...row,
+        department: row.department || fields.join('، ') || 'غير محدد',
+        telegram_handle: row.telegram_handle || row.telegram_link || '',
+        admin_note: row.admin_note ?? row.internal_notes ?? '',
+        residence: row.residence || '',
+        status: row.status === 'new' ? 'pending' : (row.status || 'pending'),
+      };
+    });
+    return NextResponse.json({ items: normalized });
   }
 
   if (action === 'update-volunteer') {
@@ -326,7 +386,7 @@ export async function POST(req: NextRequest) {
     if (!id) return NextResponse.json({ error: 'id مطلوب' }, { status: 400 });
 
     const updates: Record<string, unknown> = { status };
-    if (adminNote !== undefined) updates.admin_note = adminNote;
+    if (adminNote !== undefined) updates.internal_notes = adminNote;
 
     const { error } = await sb.from('volunteer_applications').update(updates).eq('id', id);
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });

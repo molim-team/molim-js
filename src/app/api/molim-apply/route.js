@@ -154,18 +154,18 @@ export async function POST(req) {
         full_name: String(fullName).trim().substring(0, 200),
         email: String(email).trim().substring(0, 200),
         phone: `${countryCode} ${phoneDigits}`.substring(0, 50),
-        nationality: String(nationality).trim().substring(0, 100),
-        residence: String(residence).trim().substring(0, 100),
-        department: String(department).trim().substring(0, 150),
+        nationality: `${String(nationality).trim()} — ${String(residence).trim()}`.substring(0, 150),
+        volunteer_fields: [department.trim()],
         skills: skills.slice(0, 5),
         experience: String(experience).substring(0, 2000),
         previous_volunteering: String(previousVolunteering),
         reason_to_volunteer: String(reasonToVolunteer).substring(0, 2000),
         weekly_hours: String(weeklyHours),
-        telegram_handle: `@${telegramHandle}`,
+        telegram_link: `@${telegramHandle}`,
         social_links: socialLinks ? String(socialLinks).substring(0, 2000) : '',
         notes: recordNotes,
         status: 'pending',
+        source: 'web',
       });
       if (sbError) {
         console.error('[Apply] Supabase insert error:', sbError);
