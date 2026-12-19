@@ -14,12 +14,32 @@
         {
           "id": "item-1797668149021",
           "title": "الحلقة 01: تعريف عن المنح الدراسية وبرنامج مُلمُون التدريبي",
-          "type": "video",
+          "type": "livestream",
           "url": "https://www.youtube.com/live/wajPR7SC0Gw?si=WFmg9vc1EBUgMkXO",
           "duration": "",
           "isLiveNow": false,
           "upcoming": true,
           "scheduledDate": "الخميس 1 يناير  • 8:00 مساءً"
+        },
+        {
+          "id": "item-1797673139827",
+          "title": "الحلقة 02: كيف تكتب خطاب التوصية والسيرة الذاتية CV للمنح؟ ",
+          "type": "livestream",
+          "url": "https://www.youtube.com/live/OxMV5ANk02s?si=V21CcATBZikKhtq0",
+          "duration": "",
+          "upcoming": true,
+          "isLiveNow": false,
+          "scheduledDate": "السبت 3 يناير  • 8:00 مساءً"
+        },
+        {
+          "id": "item-1797673195403",
+          "title": "الحلقة 03: خطاب النية وأفضل منصات الشهادات الداعمة المجانية ",
+          "type": "livestream",
+          "url": "https://www.youtube.com/live/oKKTKWEm4-M?si=zfGX8WVXeOAlFZ-8",
+          "duration": "",
+          "upcoming": true,
+          "isLiveNow": false,
+          "scheduledDate": "الاثنين 5 يناير• 8:00 مساءً"
         }
       ],
       "team": [
