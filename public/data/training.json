@@ -10,7 +10,17 @@
       "category": "",
       "playlistUrl": "https://www.youtube.com/playlist?list=PLQgpUtiZVZhw",
       "coverImage": "/uploads/training/1797661541014-molimoon-program-cover-2K.png",
-      "items": [],
+      "items": [
+        {
+          "id": "item-1797663399221",
+          "title": "",
+          "type": "livestream",
+          "url": "rtmp://a.rtmp.youtube.com/live2",
+          "duration": "",
+          "upcoming": true,
+          "scheduledDate": "الخميس 1 يناير  • 8:00 مساءً"
+        }
+      ],
       "team": [
         {
           "id": "team-1797661551637",
