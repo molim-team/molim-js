@@ -63,6 +63,7 @@ export interface VolunteerRecord {
   nationality: string;
   residence: string;
   department: string;
+  departments?: string[];
   skills?: string[];
   experience: string;
   previous_volunteering: string;
@@ -146,6 +147,16 @@ function isAmbassador(item: ApplicantRecord): item is AmbassadorRecord {
   return 'representation_track' in item;
 }
 
+function getItemCategories(item: ApplicantRecord): string[] {
+  if (isAmbassador(item)) {
+    return item.representation_track ? [item.representation_track.trim()] : [];
+  }
+  if (Array.isArray(item.departments) && item.departments.length > 0) {
+    return item.departments.map((d) => d.trim()).filter(Boolean);
+  }
+  return item.department ? [item.department.trim()] : [];
+}
+
 function cleanTelegramUsername(handle?: string): string {
   return String(handle || '').trim().replace(/^@/, '').replace(/^https?:\/\/t\.me\//i, '');
 }
@@ -196,25 +207,55 @@ export default function ApplicationsTab({
   });
   const [sendingEmail, setSendingEmail] = useState(false);
 
-  // Full list of predefined departments / tracks + any extra ones from DB
+  // Clean predefined list of departments / tracks (no messy combined tabs)
   const allCategories = useMemo(() => {
     const base = isAmb ? [...AMBASSADOR_TRACKS] : [...VOLUNTEER_DEPARTMENTS];
     const set = new Set<string>(base);
     items.forEach((item) => {
-      const cat = (isAmbassador(item) ? item.representation_track : item.department) || '';
-      if (cat.trim()) set.add(cat.trim());
+      getItemCategories(item).forEach((cat) => set.add(cat));
     });
     return Array.from(set);
   }, [items, isAmb]);
 
+  const baseFiltered = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return items.filter((item) => {
+      const st = item.status || 'pending';
+      if (statusFilter !== 'all' && st !== statusFilter) return false;
+
+      const exp = hasExperience(item);
+      if (expFilter === 'experienced' && !exp) return false;
+      if (expFilter === 'no_experience' && exp) return false;
+
+      if (q) {
+        const cats = getItemCategories(item).join(' ');
+        const hay = [
+          item.full_name,
+          item.email,
+          item.telegram_handle,
+          item.nationality,
+          cats,
+          isAmbassador(item) ? `${item.country} ${item.city}` : item.residence,
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+
+      return true;
+    });
+  }, [items, statusFilter, expFilter, searchQuery]);
+
   const categoryCounts = useMemo(() => {
     const counts: Record<string, number> = {};
-    items.forEach((item) => {
-      const cat = ((isAmbassador(item) ? item.representation_track : item.department) || '').trim();
-      if (cat) counts[cat] = (counts[cat] || 0) + 1;
+    baseFiltered.forEach((item) => {
+      getItemCategories(item).forEach((cat) => {
+        counts[cat] = (counts[cat] || 0) + 1;
+      });
     });
     return counts;
-  }, [items]);
+  }, [baseFiltered]);
 
   const stats = useMemo(() => {
     const total = items.length;
@@ -226,36 +267,9 @@ export default function ApplicationsTab({
   }, [items]);
 
   const filtered = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return items.filter((item) => {
-      const st = item.status || 'pending';
-      if (statusFilter !== 'all' && st !== statusFilter) return false;
-
-      const exp = hasExperience(item);
-      if (expFilter === 'experienced' && !exp) return false;
-      if (expFilter === 'no_experience' && exp) return false;
-
-      const cat = (isAmbassador(item) ? item.representation_track : item.department) || '';
-      if (categoryFilter !== 'all' && cat.trim() !== categoryFilter) return false;
-
-      if (q) {
-        const hay = [
-          item.full_name,
-          item.email,
-          item.telegram_handle,
-          item.nationality,
-          cat,
-          isAmbassador(item) ? `${item.country} ${item.city}` : item.residence,
-        ]
-          .filter(Boolean)
-          .join(' ')
-          .toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-
-      return true;
-    });
-  }, [items, statusFilter, expFilter, categoryFilter, searchQuery]);
+    if (categoryFilter === 'all') return baseFiltered;
+    return baseFiltered.filter((item) => getItemCategories(item).includes(categoryFilter));
+  }, [baseFiltered, categoryFilter]);
 
   const updateApplicant = async (id: string, status: string, adminNote?: string) => {
     setBusyId(id);
@@ -593,7 +607,7 @@ export default function ApplicationsTab({
                   : 'bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-white/10'
               }`}
             >
-              الكل ({items.length})
+              الكل ({baseFiltered.length})
             </button>
             {allCategories.map((cat) => {
               const count = categoryCounts[cat] || 0;

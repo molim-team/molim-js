@@ -104,15 +104,30 @@ export async function POST(req: NextRequest) {
     if (error) {
       return NextResponse.json({ items: [], warning: error.message, tableMissing: true });
     }
+    const DEPT_ALIASES: Record<string, string> = {
+      'البرمجة وتقنية المعلومات (IT)': 'تقنية المعلومات IT',
+      'الدعم الفني': 'الدعم',
+      'إدارة قروبات المنح (تليجرام)': 'إدارة المجموعات',
+    };
+    const normalizeDept = (d: string) => DEPT_ALIASES[d.trim()] || d.trim();
+
     const normalized = (data || []).map((row) => {
-      const fields = Array.isArray(row.volunteer_fields)
+      const rawFields = Array.isArray(row.volunteer_fields)
         ? row.volunteer_fields
         : row.volunteer_fields
           ? [String(row.volunteer_fields)]
           : [];
+      const departments = Array.from(
+        new Set(
+          rawFields
+            .map((f: unknown) => normalizeDept(String(f || '')))
+            .filter(Boolean)
+        )
+      );
       return {
         ...row,
-        department: row.department || fields.join('، ') || 'غير محدد',
+        departments,
+        department: row.department ? normalizeDept(String(row.department)) : (departments.join('، ') || 'غير محدد'),
         telegram_handle: row.telegram_handle || row.telegram_link || '',
         admin_note: row.admin_note ?? row.internal_notes ?? '',
         residence: row.residence || '',
@@ -250,15 +265,30 @@ export async function POST(req: NextRequest) {
     if (error) {
       return NextResponse.json({ items: [], warning: error.message, tableMissing: true });
     }
+    const DEPT_ALIASES: Record<string, string> = {
+      'البرمجة وتقنية المعلومات (IT)': 'تقنية المعلومات IT',
+      'الدعم الفني': 'الدعم',
+      'إدارة قروبات المنح (تليجرام)': 'إدارة المجموعات',
+    };
+    const normalizeDept = (d: string) => DEPT_ALIASES[d.trim()] || d.trim();
+
     const normalized = (data || []).map((row) => {
-      const fields = Array.isArray(row.volunteer_fields)
+      const rawFields = Array.isArray(row.volunteer_fields)
         ? row.volunteer_fields
         : row.volunteer_fields
           ? [String(row.volunteer_fields)]
           : [];
+      const departments = Array.from(
+        new Set(
+          rawFields
+            .map((f: unknown) => normalizeDept(String(f || '')))
+            .filter(Boolean)
+        )
+      );
       return {
         ...row,
-        department: row.department || fields.join('، ') || 'غير محدد',
+        departments,
+        department: row.department ? normalizeDept(String(row.department)) : (departments.join('، ') || 'غير محدد'),
         telegram_handle: row.telegram_handle || row.telegram_link || '',
         admin_note: row.admin_note ?? row.internal_notes ?? '',
         residence: row.residence || '',
@@ -298,15 +328,30 @@ export async function POST(req: NextRequest) {
     if (error) {
       return NextResponse.json({ items: [], warning: error.message, tableMissing: true });
     }
+    const DEPT_ALIASES: Record<string, string> = {
+      'البرمجة وتقنية المعلومات (IT)': 'تقنية المعلومات IT',
+      'الدعم الفني': 'الدعم',
+      'إدارة قروبات المنح (تليجرام)': 'إدارة المجموعات',
+    };
+    const normalizeDept = (d: string) => DEPT_ALIASES[d.trim()] || d.trim();
+
     const normalized = (data || []).map((row) => {
-      const fields = Array.isArray(row.volunteer_fields)
+      const rawFields = Array.isArray(row.volunteer_fields)
         ? row.volunteer_fields
         : row.volunteer_fields
           ? [String(row.volunteer_fields)]
           : [];
+      const departments = Array.from(
+        new Set(
+          rawFields
+            .map((f: unknown) => normalizeDept(String(f || '')))
+            .filter(Boolean)
+        )
+      );
       return {
         ...row,
-        department: row.department || fields.join('، ') || 'غير محدد',
+        departments,
+        department: row.department ? normalizeDept(String(row.department)) : (departments.join('، ') || 'غير محدد'),
         telegram_handle: row.telegram_handle || row.telegram_link || '',
         admin_note: row.admin_note ?? row.internal_notes ?? '',
         residence: row.residence || '',
@@ -358,15 +403,30 @@ export async function POST(req: NextRequest) {
     if (error) {
       return NextResponse.json({ items: [], warning: error.message, tableMissing: true });
     }
+    const DEPT_ALIASES: Record<string, string> = {
+      'البرمجة وتقنية المعلومات (IT)': 'تقنية المعلومات IT',
+      'الدعم الفني': 'الدعم',
+      'إدارة قروبات المنح (تليجرام)': 'إدارة المجموعات',
+    };
+    const normalizeDept = (d: string) => DEPT_ALIASES[d.trim()] || d.trim();
+
     const normalized = (data || []).map((row) => {
-      const fields = Array.isArray(row.volunteer_fields)
+      const rawFields = Array.isArray(row.volunteer_fields)
         ? row.volunteer_fields
         : row.volunteer_fields
           ? [String(row.volunteer_fields)]
           : [];
+      const departments = Array.from(
+        new Set(
+          rawFields
+            .map((f: unknown) => normalizeDept(String(f || '')))
+            .filter(Boolean)
+        )
+      );
       return {
         ...row,
-        department: row.department || fields.join('، ') || 'غير محدد',
+        departments,
+        department: row.department ? normalizeDept(String(row.department)) : (departments.join('، ') || 'غير محدد'),
         telegram_handle: row.telegram_handle || row.telegram_link || '',
         admin_note: row.admin_note ?? row.internal_notes ?? '',
         residence: row.residence || '',
