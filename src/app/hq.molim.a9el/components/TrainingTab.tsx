@@ -213,6 +213,9 @@ export default function TrainingTab({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
 
+  const programs = data?.programs || [];
+  const pendingContributorsCount = contributorRequests.filter((r) => r.status === 'pending').length;
+
   const enrichedRegistrations = registrations.map((r) => {
     const prog = programs.find((p) => p.id === r.program_id);
     const totalEpisodes = prog?.items?.length || 0;
@@ -221,7 +224,7 @@ export default function TrainingTab({
         .filter(
           (a) =>
             a.program_id === r.program_id &&
-            a.email.toLowerCase() === r.email.toLowerCase()
+            (a.email || '').toLowerCase() === (r.email || '').toLowerCase()
         )
         .map((a) => a.episode_id)
     );
@@ -291,9 +294,6 @@ export default function TrainingTab({
     a.click();
     URL.revokeObjectURL(url);
   };
-
-  const programs = data?.programs || [];
-  const pendingContributorsCount = contributorRequests.filter((r) => r.status === 'pending').length;
 
   const approveContributorRequest = async (reqItem: ContributeItem) => {
     const matchedProgram =
