@@ -167,6 +167,60 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true });
   }
 
+  if (action === 'delete-contribution') {
+    const allowed =
+      hasPermission(session, 'inbox.review') ||
+      hasPermission(session, 'training.edit') ||
+      hasPermission(session, 'training.delete');
+    if (!allowed) {
+      return NextResponse.json({ error: 'ليس لديك صلاحية حذف هذا الطلب' }, { status: 403 });
+    }
+    const id = String(body.id || '');
+    if (!id) return NextResponse.json({ error: 'id مطلوب' }, { status: 400 });
+
+    const { data: existingRow } = await sb
+      .from('contribute_submissions')
+      .select('type, details')
+      .eq('id', id)
+      .single();
+
+    if (existingRow && existingRow.type === 'training_contributor' && typeof existingRow.details === 'string') {
+      const proofMatch = existingRow.details.match(/إثبات المساهمة:\s*(\/uploads\/contributors\/\S+)/);
+      if (proofMatch?.[1]) await deleteContributorAsset(proofMatch[1], 'proof-deleted');
+      const logoMatch = existingRow.details.match(/صورة الشعار:\s*(\/uploads\/contributors\/\S+)/);
+      if (logoMatch?.[1]) await deleteContributorAsset(logoMatch[1], 'logo-deleted');
+    }
+
+    const { error } = await sb.from('contribute_submissions').delete().eq('id', id);
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (action === 'delete-training-registration') {
+    const allowed =
+      hasPermission(session, 'training.edit') ||
+      hasPermission(session, 'training.delete');
+    if (!allowed) {
+      return NextResponse.json({ error: 'ليس لديك صلاحية حذف المسجّلين' }, { status: 403 });
+    }
+    const id = String(body.id || '');
+    const programId = String(body.programId || '');
+    const email = String(body.email || '').trim().toLowerCase();
+    if (!id) return NextResponse.json({ error: 'id مطلوب' }, { status: 400 });
+
+    if (programId && email) {
+      await sb
+        .from('training_attendance')
+        .delete()
+        .eq('program_id', programId)
+        .eq('email', email);
+    }
+
+    const { error } = await sb.from('training_registrations').delete().eq('id', id);
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ ok: true });
+  }
+
   if (action === 'list-partnerships') {
     if (!hasSectionAccess(session, 'partnerships') && !hasSectionAccess(session, 'inbox')) {
       return NextResponse.json({ error: 'غير مصرح' }, { status: 403 });

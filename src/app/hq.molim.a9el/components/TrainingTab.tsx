@@ -355,6 +355,66 @@ export default function TrainingTab({
     }
   };
 
+  const deleteContributorRequest = async (reqItem: ContributeItem) => {
+    const wasApproved = reqItem.status === 'converted' || reqItem.status === 'approved';
+    const msg = wasApproved
+      ? `هل تريد حذف المساهم «${reqItem.name || 'مساهم'}» نهائياً وإزالته أيضاً من قائمة المساهمين في البرنامج التدريبي؟`
+      : `هل تريد حذف طلب المساهم «${reqItem.name || 'مساهم'}» نهائياً؟`;
+    if (!confirm(msg)) return;
+
+    try {
+      // If already added to a program, also remove from the program's participants list
+      if (wasApproved && canEditBasic) {
+        const targetName = (reqItem.name || '').trim().toLowerCase();
+        const targetLink = (reqItem.link || '').trim().toLowerCase();
+        let removedFromProgram = false;
+        const nextPrograms = programs.map((p) => {
+          const before = p.participants || [];
+          const after = before.filter((c) => {
+            const sameName = targetName && (c.name || '').trim().toLowerCase() === targetName;
+            const sameLink = targetLink && (c.url || '').trim().toLowerCase() === targetLink;
+            return !(sameName || sameLink);
+          });
+          if (after.length !== before.length) removedFromProgram = true;
+          return after.length !== before.length ? { ...p, participants: after } : p;
+        });
+        if (removedFromProgram) {
+          await persist(nextPrograms, `Remove contributor: ${reqItem.name || reqItem.id}`, 'edit');
+        }
+      }
+
+      await masterFetch('/api/master-admin/inbox', token, {
+        action: 'delete-contribution',
+        id: reqItem.id,
+      });
+      onRefreshContributors?.();
+      onNotify('تم حذف المساهم وطلبه بنجاح ✅', 'success');
+    } catch (err) {
+      onNotify((err as Error).message, 'error');
+    }
+  };
+
+  const deleteRegistrationRecord = async (r: TrainingRegistrationRecord) => {
+    if (!confirm(`هل تريد حذف تسجيل «${r.full_name_ar}» (${r.email}) وسجل حضوره نهائياً؟`)) return;
+    try {
+      await masterFetch('/api/master-admin/inbox', token, {
+        action: 'delete-training-registration',
+        id: r.id,
+        programId: r.program_id,
+        email: r.email,
+      });
+      setRegistrations((prev) => prev.filter((item) => item.id !== r.id));
+      setAttendanceRecords((prev) =>
+        prev.filter(
+          (a) => !(a.program_id === r.program_id && a.email.toLowerCase() === r.email.toLowerCase())
+        )
+      );
+      onNotify('تم حذف المسجّل بنجاح ✅', 'success');
+    } catch (err) {
+      onNotify((err as Error).message, 'error');
+    }
+  };
+
   const uploadTrainingImage = async (file: File, key: string): Promise<string | null> => {
     if (!file.type.startsWith('image/')) {
       onNotify('يرجى اختيار ملف صورة صالح (PNG, JPG, WEBP)', 'error');
@@ -1079,10 +1139,11 @@ export default function TrainingTab({
                                   [section.key]: list.filter((_, i) => i !== idx),
                                 })
                               }
-                              className="p-1.5 text-rose-500 hover:bg-rose-500/10 rounded-lg self-end sm:self-center shrink-0"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-rose-600 dark:text-rose-400 bg-rose-500/10 hover:bg-rose-500/20 rounded-lg self-end sm:self-center shrink-0 transition"
                               title="حذف"
                             >
-                              <Trash2 className="w-4 h-4" />
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>حذف</span>
                             </button>
                           </div>
                         );
@@ -1543,6 +1604,7 @@ export default function TrainingTab({
                     <th className="py-3 px-4 font-bold">الحضور</th>
                     <th className="py-3 px-4 font-bold">الاستحقاق</th>
                     <th className="py-3 px-4 font-bold">البرنامج</th>
+                    <th className="py-3 px-4 font-bold text-center">إجراء</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-white/5">
@@ -1571,6 +1633,18 @@ export default function TrainingTab({
                         )}
                       </td>
                       <td className="py-2.5 px-4">{r.program_title}</td>
+                      <td className="py-2.5 px-4 text-center">
+                        {(canEditBasic || canDelete) && (
+                          <button
+                            type="button"
+                            onClick={() => deleteRegistrationRecord(r)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 font-bold transition"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>حذف</span>
+                          </button>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -1692,8 +1766,8 @@ export default function TrainingTab({
                     </div>
                   )}
 
-                  {reqItem.status !== 'converted' && canEditBasic && programs.length > 0 && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-white/10">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-white/10">
+                    {reqItem.status !== 'converted' && canEditBasic && programs.length > 0 ? (
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-xs text-slate-500">إضافة إلى:</span>
                         <select
@@ -1713,27 +1787,45 @@ export default function TrainingTab({
                           ))}
                         </select>
                       </div>
-                      <div className="flex items-center gap-2">
+                    ) : (
+                      <div />
+                    )}
+
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {reqItem.status !== 'converted' && canEditBasic && programs.length > 0 && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={saving}
+                            onClick={() => approveContributorRequest(reqItem)}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold disabled:opacity-50"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            اعتماد وإضافة للبرنامج
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => rejectContributorRequest(reqItem)}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-500/15 text-amber-700 dark:text-amber-300 text-xs font-bold hover:bg-amber-500/25"
+                          >
+                            <XCircle className="w-3.5 h-3.5" />
+                            رفض
+                          </button>
+                        </>
+                      )}
+                      {(canEditBasic || canDelete) && (
                         <button
                           type="button"
                           disabled={saving}
-                          onClick={() => approveContributorRequest(reqItem)}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold disabled:opacity-50"
+                          onClick={() => deleteContributorRequest(reqItem)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 text-xs font-bold hover:bg-rose-500/20 disabled:opacity-50"
                         >
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          اعتماد وإضافة للبرنامج
+                          <Trash2 className="w-3.5 h-3.5" />
+                          حذف
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => rejectContributorRequest(reqItem)}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 text-xs font-bold hover:bg-rose-500/20"
-                        >
-                          <XCircle className="w-3.5 h-3.5" />
-                          رفض
-                        </button>
-                      </div>
+                      )}
                     </div>
-                  )}
+                  </div>
                 </div>
               );
             })
