@@ -1278,7 +1278,8 @@ export default function TrainingProgramClient({ program }) {
                       {filteredItems.map((item, idx) => {
                         const meta = ITEM_TYPE_META[item.type] || ITEM_TYPE_META.video;
                         const TypeIcon = meta.Icon;
-                        const isUpcoming = Boolean(item.upcoming);
+                        const isUpcoming = Boolean(item.upcoming) && !item.isLiveNow;
+                        const isLiveNow = Boolean(item.isLiveNow);
                         const href = normalizeExternalUrl(item.url);
                         const isClickable = Boolean(href);
                         const LinkTag = isClickable ? 'a' : 'div';
@@ -1310,11 +1311,13 @@ export default function TrainingProgramClient({ program }) {
                           <div
                             key={item.id || `${item.url}-${idx}`}
                             className={`group w-[275px] sm:w-[305px] shrink-0 snap-start rounded-2xl overflow-hidden bg-slate-50 dark:bg-[#162033] border transition-all flex flex-col ${
-                              isUpcoming
-                                ? 'border-[#1a3a6e]/30 dark:border-white/15'
-                                : isAttendanceOpen
-                                  ? 'border-[#ff4500]/60 dark:border-[#ff4500]/50 shadow-sm'
-                                  : 'border-slate-200/80 dark:border-white/10'
+                              isLiveNow
+                                ? 'border-[#ff4500] ring-1 ring-[#ff4500]/30 shadow-md'
+                                : isUpcoming
+                                  ? 'border-[#1a3a6e]/30 dark:border-white/15'
+                                  : isAttendanceOpen
+                                    ? 'border-[#ff4500]/60 dark:border-[#ff4500]/50 shadow-sm'
+                                    : 'border-slate-200/80 dark:border-white/10'
                             } hover:border-[#ff4500] hover:shadow-md`}
                           >
                             <LinkTag
@@ -1352,7 +1355,12 @@ export default function TrainingProgramClient({ program }) {
                                   #{String(idx + 1).padStart(2, '0')}
                                 </span>
 
-                                {isUpcoming ? (
+                                {isLiveNow ? (
+                                  <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[#ff4500] text-white shadow-md">
+                                    <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
+                                    <span>مباشر الآن</span>
+                                  </span>
+                                ) : isUpcoming ? (
                                   <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[#0f2447]/90 backdrop-blur-xs text-white border border-[#ff4500]/50 shadow-sm">
                                     <span className="w-1.5 h-1.5 rounded-full bg-[#ff4500] animate-pulse" />
                                     <span>قريباً</span>
@@ -1413,6 +1421,12 @@ export default function TrainingProgramClient({ program }) {
                                         <span>{item.scheduledDate ? `قريباً · ${item.scheduledDate}` : 'قريباً — لم ينزل بعد'}</span>
                                       </span>
                                     )
+                                  ) : isLiveNow ? (
+                                    <span className="inline-flex items-center gap-1.5 text-[#ff4500]">
+                                      <span className="w-2 h-2 rounded-full bg-[#ff4500] animate-pulse" />
+                                      <span>شاهد البث المباشر الآن</span>
+                                      <ExternalLink className="w-3.5 h-3.5" />
+                                    </span>
                                   ) : (
                                     <span className="inline-flex items-center gap-1 text-[#ff4500]">
                                       <span>{item.type === 'link' ? 'فتح الرابط' : 'مشاهدة على يوتيوب'}</span>

@@ -58,6 +58,7 @@ export interface TrainingMediaItem {
   thumbnail?: string;
   description?: string;
   upcoming?: boolean;
+  isLiveNow?: boolean;
   scheduledDate?: string;
   attendanceCode?: string;
   attendanceOpenedAt?: string;
@@ -824,12 +825,37 @@ export default function TrainingTab({
                     checked={Boolean(item.upcoming)}
                     onChange={(e) => {
                       const next = [...(editing.items || [])];
-                      next[idx] = { ...item, upcoming: e.target.checked };
+                      next[idx] = {
+                        ...item,
+                        upcoming: e.target.checked,
+                        ...(e.target.checked ? { isLiveNow: false } : {}),
+                      };
                       setEditing({ ...editing, items: next });
                     }}
                     className="w-4 h-4 accent-[#ff4500]"
                   />
                   <span>قريباً (لم ينزل بعد)</span>
+                </label>
+
+                <label className="inline-flex items-center gap-2 text-xs font-bold text-[#ff4500] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(item.isLiveNow)}
+                    onChange={(e) => {
+                      const next = [...(editing.items || [])];
+                      next[idx] = {
+                        ...item,
+                        isLiveNow: e.target.checked,
+                        ...(e.target.checked ? { upcoming: false } : {}),
+                      };
+                      setEditing({ ...editing, items: next });
+                    }}
+                    className="w-4 h-4 accent-[#ff4500]"
+                  />
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full bg-[#ff4500] animate-pulse" />
+                    <span>مباشر الآن</span>
+                  </span>
                 </label>
 
                 {item.upcoming && (
