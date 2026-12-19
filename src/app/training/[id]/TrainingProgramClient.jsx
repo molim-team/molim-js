@@ -343,16 +343,16 @@ function BecomeContributorBox({ programTitle }) {
 
   return (
     <div className="pt-4 border-t border-slate-100 dark:border-white/10 space-y-4">
-      <div className="rounded-2xl bg-gradient-to-l from-emerald-500/10 via-sky-500/5 to-[#ff4500]/10 border border-emerald-500/20 dark:border-emerald-400/20 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="space-y-1">
-          <div className="text-xs font-bold text-emerald-700 dark:text-emerald-400">
+      <div className="rounded-2xl bg-gradient-to-l from-[#1a3a6e] via-[#132b54] to-[#0f2447] border border-white/10 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-white shadow-md">
+        <div className="space-y-1.5">
+          <div className="text-xs font-bold text-[#ff7847]">
             ساهم في نشر الفائدة واظهر معنا
           </div>
-          <h3 className="font-bold text-sm sm:text-base text-[#1a3a6e] dark:text-white">
+          <h3 className="font-black text-sm sm:text-base text-white">
             هل نشرت هذا البرنامج التدريبي في قناتك أو مجموعتك؟
           </h3>
-          <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-            ارفع لقطة شاشة تثبت مساهمتك وأضف <strong>صورة شعارك ورابط قناتك</strong> مباشرة هنا، ليتم عرضها ضمن دوائر المساهمين.
+          <p className="text-xs text-white/80 leading-relaxed">
+            ارفع لقطة شاشة تثبت مساهمتك وأضف <strong className="text-white">صورة شعارك ورابط قناتك</strong> مباشرة هنا، ليتم عرضها ضمن دوائر المساهمين.
           </p>
         </div>
 
@@ -363,7 +363,7 @@ function BecomeContributorBox({ programTitle }) {
             setSuccess(false);
             setError('');
           }}
-          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm transition shrink-0 cursor-pointer"
+          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#ff4500] hover:bg-[#e63e00] text-white text-xs sm:text-sm font-bold shadow-sm transition shrink-0 cursor-pointer"
         >
           {open ? (
             <>
@@ -473,7 +473,7 @@ function BecomeContributorBox({ programTitle }) {
                       </div>
                     </div>
                   ) : (
-                    <label className="flex items-center justify-center gap-2 w-full py-2.5 px-3 rounded-xl border border-dashed border-emerald-400/70 bg-emerald-50/50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-300 text-xs font-bold cursor-pointer hover:bg-emerald-50 dark:hover:bg-emerald-950/35 transition">
+                    <label className="flex items-center justify-center gap-2 w-full py-2.5 px-3 rounded-xl border border-dashed border-[#1a3a6e]/40 dark:border-white/20 bg-[#1a3a6e]/5 dark:bg-white/5 text-[#1a3a6e] dark:text-sky-200 text-xs font-bold cursor-pointer hover:border-[#ff4500] hover:text-[#ff4500] transition">
                       <Camera className="w-4 h-4" />
                       <span>رفع لقطة شاشة الإثبات</span>
                       <input
@@ -676,8 +676,8 @@ function TrainingRegisterModal({ program, onClose }) {
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
               {/* Passport Name Note */}
-              <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-700/50 text-amber-900 dark:text-amber-200 text-xs leading-relaxed flex items-start gap-2.5">
-                <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+              <div className="p-3.5 rounded-2xl bg-[#1a3a6e]/5 dark:bg-white/5 border border-[#1a3a6e]/15 dark:border-white/10 text-[#1a3a6e] dark:text-slate-200 text-xs leading-relaxed flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 text-[#ff4500] shrink-0 mt-0.5" />
                 <div>
                   <span className="font-bold">ملاحظة مهمة بخصوص الاسم: </span>
                   يرجى كتابة الاسم بالعربية والإنجليزية <strong>تماماً كما هو في جواز السفر</strong>، لأن هذا الاسم هو الذي سيُعتمد في التقديم وإصدار الشهادات.
@@ -851,13 +851,13 @@ function AttendanceCheckInModal({ program, episode, onClose, onOpenRegister }) {
         className="w-full max-w-md rounded-3xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-6 py-4 bg-gradient-to-l from-emerald-700 to-emerald-900 text-white flex items-center justify-between gap-3">
+        <div className="px-6 py-4 bg-gradient-to-l from-[#1a3a6e] to-[#0f2447] text-white flex items-center justify-between gap-3">
           <div>
             <h2 className="font-black text-base sm:text-lg flex items-center gap-2">
-              <KeyRound className="w-5 h-5 text-amber-300" />
+              <KeyRound className="w-5 h-5 text-[#ff4500]" />
               <span>تسجيل حضور الحلقة</span>
             </h2>
-            <p className="text-xs text-emerald-100 mt-0.5 line-clamp-1">{episode.title}</p>
+            <p className="text-xs text-sky-100 mt-0.5 line-clamp-1">{episode.title}</p>
           </div>
           <button
             type="button"
@@ -871,16 +871,18 @@ function AttendanceCheckInModal({ program, episode, onClose, onOpenRegister }) {
 
         <div className="p-6">
           {isExpired ? (
-            <div className="p-5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-700/50 text-amber-900 dark:text-amber-200 text-center space-y-3">
-              <Clock className="w-10 h-10 text-amber-500 mx-auto" />
+            <div className="p-5 rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-[#1a3a6e] dark:text-slate-200 text-center space-y-3">
+              <div className="w-12 h-12 rounded-2xl bg-[#ff4500]/10 text-[#ff4500] mx-auto flex items-center justify-center">
+                <Clock className="w-6 h-6" />
+              </div>
               <p className="font-black text-base">راحت عليك يا عسل 😅</p>
-              <p className="text-xs leading-relaxed">
+              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                 انتهت مهلة الـ 24 ساعة لتسجيل حضور هذه الحلقة وأُغلق التسجيل تلقائياً. لا تفوّت الحلقات القادمة!
               </p>
               <button
                 type="button"
                 onClick={onClose}
-                className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold cursor-pointer"
+                className="px-5 py-2 rounded-xl bg-[#1a3a6e] hover:bg-[#ff4500] text-white text-xs font-bold transition cursor-pointer"
               >
                 حسناً
               </button>
@@ -958,7 +960,7 @@ function AttendanceCheckInModal({ program, episode, onClose, onOpenRegister }) {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm transition disabled:opacity-50 cursor-pointer"
+                  className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-[#ff4500] hover:bg-[#e63e00] text-white text-xs sm:text-sm font-bold shadow-sm transition disabled:opacity-50 cursor-pointer"
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   <span>{submitting ? 'جاري التأكيد...' : 'تأكيد الحضور'}</span>
@@ -1309,9 +1311,9 @@ export default function TrainingProgramClient({ program }) {
                             key={item.id || `${item.url}-${idx}`}
                             className={`group w-[275px] sm:w-[305px] shrink-0 snap-start rounded-2xl overflow-hidden bg-slate-50 dark:bg-[#162033] border transition-all flex flex-col ${
                               isUpcoming
-                                ? 'border-amber-400/70 dark:border-amber-500/40'
+                                ? 'border-[#1a3a6e]/30 dark:border-white/15'
                                 : isAttendanceOpen
-                                  ? 'border-emerald-500/70 dark:border-emerald-400/50'
+                                  ? 'border-[#ff4500]/60 dark:border-[#ff4500]/50 shadow-sm'
                                   : 'border-slate-200/80 dark:border-white/10'
                             } hover:border-[#ff4500] hover:shadow-md`}
                           >
@@ -1326,36 +1328,38 @@ export default function TrainingProgramClient({ program }) {
                                     alt={item.title}
                                     loading="lazy"
                                     className={`w-full h-full object-cover transition-transform duration-300 ${
-                                      isUpcoming ? 'opacity-75' : 'group-hover:scale-105'
+                                      isUpcoming ? 'opacity-80 group-hover:scale-105' : 'group-hover:scale-105'
                                     }`}
                                   />
                                 ) : (
-                                  <div className="w-full h-full bg-gradient-to-bl from-[#1a3a6e] to-[#0f2447] flex flex-col items-center justify-center text-white/80 gap-2">
-                                    {isUpcoming ? (
-                                      <Clock className="w-9 h-9 text-amber-400" />
-                                    ) : (
-                                      <TypeIcon className="w-9 h-9" />
-                                    )}
+                                  <div className="w-full h-full bg-gradient-to-bl from-[#1a3a6e] via-[#132b54] to-[#0b1933] flex flex-col items-center justify-center text-white/85 gap-2">
+                                    <div className="w-12 h-12 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-center">
+                                      {isUpcoming ? (
+                                        <Clock className="w-6 h-6 text-[#ff4500]" />
+                                      ) : (
+                                        <TypeIcon className="w-6 h-6 text-[#ff4500]" />
+                                      )}
+                                    </div>
                                     {isUpcoming && (
-                                      <span className="text-xs font-bold text-amber-300">
+                                      <span className="text-xs font-bold text-white/90">
                                         {item.scheduledDate ? `قريباً · ${item.scheduledDate}` : 'قريباً'}
                                       </span>
                                     )}
                                   </div>
                                 )}
 
-                                <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-md bg-black/75 text-white text-[11px] font-bold">
+                                <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-lg bg-[#0f2447]/85 backdrop-blur-xs border border-white/15 text-white text-[11px] font-bold">
                                   #{String(idx + 1).padStart(2, '0')}
                                 </span>
 
                                 {isUpcoming ? (
-                                  <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-amber-500 text-slate-950 shadow-sm">
-                                    <Clock className="w-3 h-3" />
-                                    قريباً
+                                  <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[#0f2447]/90 backdrop-blur-xs text-white border border-[#ff4500]/50 shadow-sm">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-[#ff4500] animate-pulse" />
+                                    <span>قريباً</span>
                                   </span>
                                 ) : (
                                   <span
-                                    className={`absolute top-2.5 left-2.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold ${meta.badgeClass}`}
+                                    className={`absolute top-2.5 left-2.5 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] font-bold ${meta.badgeClass}`}
                                   >
                                     <TypeIcon className="w-3 h-3" />
                                     {meta.label}
@@ -1363,12 +1367,13 @@ export default function TrainingProgramClient({ program }) {
                                 )}
 
                                 {isUpcoming && item.scheduledDate ? (
-                                  <span className="absolute bottom-2 left-2 px-2.5 py-0.5 rounded bg-amber-500/95 text-slate-950 text-[11px] font-bold">
-                                    {item.scheduledDate}
+                                  <span className="absolute bottom-2.5 left-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#ff4500] text-white text-[11px] font-bold shadow-sm">
+                                    <Clock className="w-3 h-3" />
+                                    <span>{item.scheduledDate}</span>
                                   </span>
                                 ) : (
                                   item.duration && (
-                                    <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded bg-black/80 text-white text-[11px] font-bold">
+                                    <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded-md bg-black/80 text-white text-[11px] font-bold">
                                       {item.duration}
                                     </span>
                                   )
@@ -1398,13 +1403,13 @@ export default function TrainingProgramClient({ program }) {
                                 <div className="pt-2 flex items-center justify-end text-xs font-bold gap-1">
                                   {isUpcoming ? (
                                     isClickable ? (
-                                      <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400">
+                                      <span className="inline-flex items-center gap-1 text-[#1a3a6e] dark:text-sky-200 group-hover:text-[#ff4500] transition-colors">
                                         <span>قريباً — فتح التذكير</span>
                                         <ExternalLink className="w-3.5 h-3.5" />
                                       </span>
                                     ) : (
-                                      <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400">
-                                        <Clock className="w-3.5 h-3.5" />
+                                      <span className="inline-flex items-center gap-1 text-[#1a3a6e]/80 dark:text-slate-300">
+                                        <Clock className="w-3.5 h-3.5 text-[#ff4500]" />
                                         <span>{item.scheduledDate ? `قريباً · ${item.scheduledDate}` : 'قريباً — لم ينزل بعد'}</span>
                                       </span>
                                     )
@@ -1418,21 +1423,21 @@ export default function TrainingProgramClient({ program }) {
                               </div>
                             </LinkTag>
 
-                            {/* Attendance 24h Check-in Bar */}
+                            {/* Attendance 24h Check-in Bar (Molim Brand Styled) */}
                             {(isAttendanceOpen || isAttendanceExpired) && (
-                              <div className="px-4 pb-3.5 pt-2 border-t border-slate-200/70 dark:border-white/10">
+                              <div className="px-4 pb-3.5 pt-2.5 border-t border-slate-200/70 dark:border-white/10 bg-white/60 dark:bg-white/[0.02]">
                                 {isAttendanceOpen ? (
                                   <button
                                     type="button"
                                     onClick={() => setAttendanceEpisode(item)}
-                                    className="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-between gap-2 transition cursor-pointer shadow-xs"
+                                    className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-l from-[#1a3a6e] to-[#0f2447] hover:from-[#ff4500] hover:to-[#e63e00] text-white text-xs font-bold flex items-center justify-between gap-2 transition-all cursor-pointer shadow-sm"
                                   >
                                     <span className="inline-flex items-center gap-1.5">
-                                      <KeyRound className="w-3.5 h-3.5" />
+                                      <KeyRound className="w-3.5 h-3.5 text-[#ff7847] group-hover:text-white" />
                                       <span>سجّل حضور الحلقة</span>
                                     </span>
                                     {remainingLabel && (
-                                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-black/20">
+                                      <span className="text-[10px] px-2 py-0.5 rounded-md bg-[#ff4500] text-white font-bold">
                                         {remainingLabel}
                                       </span>
                                     )}
@@ -1441,9 +1446,9 @@ export default function TrainingProgramClient({ program }) {
                                   <button
                                     type="button"
                                     onClick={() => setAttendanceEpisode(item)}
-                                    className="w-full py-1.5 px-3 rounded-xl bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer hover:bg-amber-500/25 transition"
+                                    className="w-full py-2 px-3 rounded-xl bg-slate-200/70 dark:bg-white/10 text-[#1a3a6e] dark:text-slate-300 text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer hover:bg-[#1a3a6e]/15 dark:hover:bg-white/15 transition"
                                   >
-                                    <Clock className="w-3.5 h-3.5" />
+                                    <Clock className="w-3.5 h-3.5 text-[#ff4500]" />
                                     <span>راحت عليك يا عسل 😅 (انتهت الـ 24 ساعة)</span>
                                   </button>
                                 )}
@@ -1638,9 +1643,9 @@ export default function TrainingProgramClient({ program }) {
           subtitle="القنوات والمبادرات والأفراد المساهمون في نشر ودعم هذا البرنامج"
           items={contributors}
           Icon={UserCheck}
-          accentRingClass="group-hover:ring-emerald-500"
-          iconColorClass="text-emerald-600 dark:text-emerald-400"
-          badgeBgClass="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+          accentRingClass="group-hover:ring-[#ff4500]"
+          iconColorClass="text-[#1a3a6e] dark:text-[#ff4500]"
+          badgeBgClass="bg-[#1a3a6e]/10 text-[#1a3a6e] dark:bg-[#ff4500]/15 dark:text-[#ff4500]"
           variant="person"
           alwaysShow={true}
           emptyText="كن أول مساهم في نشر هذا البرنامج التدريبي لتظهر صورتك أو شعار قناتك هنا!"

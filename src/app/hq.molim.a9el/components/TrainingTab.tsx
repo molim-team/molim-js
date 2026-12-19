@@ -818,7 +818,7 @@ export default function TrainingTab({
               </div>
 
               <div className="flex flex-wrap items-center gap-3 pt-1 border-t border-slate-200/60 dark:border-white/5">
-                <label className="inline-flex items-center gap-2 text-xs font-semibold text-amber-700 dark:text-amber-400 cursor-pointer">
+                <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#1a3a6e] dark:text-slate-200 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={Boolean(item.upcoming)}
@@ -827,7 +827,7 @@ export default function TrainingTab({
                       next[idx] = { ...item, upcoming: e.target.checked };
                       setEditing({ ...editing, items: next });
                     }}
-                    className="w-4 h-4 accent-amber-500"
+                    className="w-4 h-4 accent-[#ff4500]"
                   />
                   <span>قريباً (لم ينزل بعد)</span>
                 </label>
@@ -842,7 +842,7 @@ export default function TrainingTab({
                       next[idx] = { ...item, scheduledDate: e.target.value };
                       setEditing({ ...editing, items: next });
                     }}
-                    className="flex-1 min-w-[200px] px-2.5 py-1 rounded-lg border border-amber-300/70 dark:border-amber-500/30 bg-white dark:bg-[#0f172a] text-xs"
+                    className="flex-1 min-w-[200px] px-2.5 py-1 rounded-lg border border-[#1a3a6e]/25 dark:border-white/15 bg-white dark:bg-[#0f172a] text-xs"
                   />
                 )}
               </div>
@@ -861,7 +861,7 @@ export default function TrainingTab({
                 return (
                   <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200/60 dark:border-white/5">
                     <div className="flex items-center gap-1.5 flex-1 min-w-[220px]">
-                      <KeyRound className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      <KeyRound className="w-3.5 h-3.5 text-[#ff4500] shrink-0" />
                       <input
                         type="text"
                         value={item.attendanceCode || ''}
@@ -871,7 +871,7 @@ export default function TrainingTab({
                           next[idx] = { ...item, attendanceCode: e.target.value };
                           setEditing({ ...editing, items: next });
                         }}
-                        className="flex-1 px-2.5 py-1 rounded-lg border border-emerald-300/70 dark:border-emerald-500/30 bg-white dark:bg-[#0f172a] text-xs font-bold"
+                        className="flex-1 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#0f172a] text-xs font-bold"
                       />
                       <button
                         type="button"
@@ -881,7 +881,7 @@ export default function TrainingTab({
                           setEditing({ ...editing, items: next });
                         }}
                         title="توليد كود عشوائي (رقم أو كلمة)"
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-200/80 dark:bg-white/10 hover:bg-slate-300 dark:hover:bg-white/15 text-[11px] font-bold shrink-0"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#1a3a6e]/10 dark:bg-white/10 text-[#1a3a6e] dark:text-white hover:bg-[#1a3a6e] hover:text-white text-[11px] font-bold shrink-0 transition"
                       >
                         <Shuffle className="w-3 h-3" />
                         <span>عشوائي</span>
@@ -891,7 +891,7 @@ export default function TrainingTab({
                     <div className="flex items-center gap-2 flex-wrap">
                       {isOpenNow ? (
                         <>
-                          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#ff4500]/15 text-[#ff4500] text-[11px] font-bold">
                             <Clock className="w-3 h-3" />
                             مفتوح حتى {new Date(closedMs).toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' })}
                           </span>
@@ -910,7 +910,7 @@ export default function TrainingTab({
                       ) : (
                         <>
                           {isExpiredNow && (
-                            <span className="px-2 py-1 rounded-lg bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[11px] font-bold">
+                            <span className="px-2.5 py-1 rounded-lg bg-slate-200/80 dark:bg-white/10 text-[#1a3a6e] dark:text-slate-300 text-[11px] font-bold">
                               انتهت الـ 24 ساعة
                             </span>
                           )}
@@ -929,7 +929,7 @@ export default function TrainingTab({
                               };
                               setEditing({ ...editing, items: next });
                             }}
-                            className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold"
+                            className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-[#1a3a6e] hover:bg-[#ff4500] text-white text-[11px] font-bold transition"
                           >
                             <Clock className="w-3 h-3" />
                             <span>{isExpiredNow ? 'إعادة فتح (24 ساعة)' : 'فتح الحضور (24 ساعة)'}</span>
@@ -980,7 +980,7 @@ export default function TrainingTab({
                   namePlaceholder: 'اسم المساهم أو القناة / المبادرة',
                   rolePlaceholder: 'نوع المساهمة (اختياري، مثال: مساهم في النشر)',
                   urlPlaceholder: 'رابط القناة أو الحساب (اختياري) https://...',
-                  btnClass: 'bg-emerald-600 text-white',
+                  btnClass: 'bg-[#1a3a6e] hover:bg-[#ff4500] text-white transition',
                   Icon: UserCheck,
                 },
               ]
@@ -1324,7 +1324,7 @@ export default function TrainingTab({
                   ],
                 })
               }
-              className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold"
+              className="px-3 py-1.5 rounded-lg bg-[#1a3a6e] hover:bg-[#ff4500] text-white text-xs font-semibold transition"
             >
               + إضافة سؤال
             </button>
@@ -1369,7 +1369,7 @@ export default function TrainingTab({
                         next[qIdx] = { ...q, correctIndex: oIdx };
                         setEditing({ ...editing, questions: next });
                       }}
-                      className="accent-emerald-600"
+                      className="accent-[#ff4500]"
                     />
                     <input
                       type="text"
@@ -1426,8 +1426,8 @@ export default function TrainingTab({
             onClick={() => setSubTab('registrations')}
             className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition ${
               subTab === 'registrations'
-                ? 'bg-[#ff4500] text-white shadow-sm'
-                : 'bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200'
+                ? 'bg-[#1a3a6e] text-white shadow-sm'
+                : 'bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200 hover:border-[#ff4500]/50'
             }`}
           >
             <UserPlus className="w-3.5 h-3.5" />
@@ -1438,8 +1438,8 @@ export default function TrainingTab({
             onClick={() => setSubTab('contributors')}
             className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition ${
               subTab === 'contributors'
-                ? 'bg-emerald-600 text-white shadow-sm'
-                : 'bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200'
+                ? 'bg-[#1a3a6e] text-white shadow-sm'
+                : 'bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200 hover:border-[#ff4500]/50'
             }`}
           >
             <Bell className="w-3.5 h-3.5" />
@@ -1497,7 +1497,7 @@ export default function TrainingTab({
               <button
                 type="button"
                 onClick={exportRegistrationsCsv}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#ff4500] hover:bg-[#e63e00] text-white text-xs font-bold transition"
               >
                 <Download className="w-3.5 h-3.5" />
                 تصدير CSV ({filteredRegistrations.length})
@@ -1579,8 +1579,8 @@ export default function TrainingTab({
                 onClick={() => setRegFilterTier(t.id)}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
                   regFilterTier === t.id
-                    ? 'bg-emerald-600 text-white'
-                    : 'bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-200'
+                    ? 'bg-[#ff4500] text-white shadow-xs'
+                    : 'bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-200 hover:bg-[#1a3a6e]/10'
                 }`}
               >
                 {t.label}
@@ -1619,11 +1619,11 @@ export default function TrainingTab({
                       </td>
                       <td className="py-2.5 px-4 whitespace-nowrap">
                         {r.tier === 'full' ? (
-                          <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 font-bold">
+                          <span className="px-2.5 py-0.5 rounded-full bg-[#ff4500]/15 text-[#ff4500] font-bold">
                             🏆 حضور كامل 100%
                           </span>
                         ) : r.tier === 'eligible' ? (
-                          <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-bold">
+                          <span className="px-2.5 py-0.5 rounded-full bg-[#1a3a6e]/12 dark:bg-white/15 text-[#1a3a6e] dark:text-white font-bold">
                             ✅ مؤهل للشهادة
                           </span>
                         ) : (
@@ -1684,16 +1684,16 @@ export default function TrainingTab({
                           {reqItem.name || 'مساهم'}
                         </span>
                         {reqItem.category && (
-                          <span className="text-[11px] px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 font-semibold">
+                          <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-[#1a3a6e]/10 dark:bg-white/10 text-[#1a3a6e] dark:text-slate-200 font-semibold">
                             البرنامج: {reqItem.category}
                           </span>
                         )}
                         <span
-                          className={`text-[11px] px-2 py-0.5 rounded-full font-bold ${
+                          className={`text-[11px] px-2.5 py-0.5 rounded-full font-bold ${
                             reqItem.status === 'pending'
-                              ? 'bg-amber-500/15 text-amber-700 dark:text-amber-400'
+                              ? 'bg-[#ff4500]/15 text-[#ff4500]'
                               : reqItem.status === 'converted' || reqItem.status === 'approved'
-                                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                                ? 'bg-[#1a3a6e]/12 dark:bg-white/15 text-[#1a3a6e] dark:text-white'
                                 : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
                           }`}
                         >
@@ -1751,14 +1751,14 @@ export default function TrainingTab({
                           href={proofMatch[1]}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="flex items-center gap-2 p-2 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 hover:border-emerald-500 transition"
+                          className="flex items-center gap-2 p-2 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 hover:border-[#ff4500] transition"
                         >
                           <img
                             src={proofMatch[1]}
                             alt="لقطة شاشة الإثبات"
                             className="w-16 h-12 rounded-lg object-cover border border-slate-200 dark:border-white/10"
                           />
-                          <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                          <span className="text-xs font-bold text-[#ff4500]">
                             لقطة شاشة الإثبات ↗
                           </span>
                         </a>
@@ -1798,7 +1798,7 @@ export default function TrainingTab({
                             type="button"
                             disabled={saving}
                             onClick={() => approveContributorRequest(reqItem)}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold disabled:opacity-50"
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#1a3a6e] hover:bg-[#ff4500] text-white text-xs font-bold disabled:opacity-50 transition"
                           >
                             <CheckCircle2 className="w-3.5 h-3.5" />
                             اعتماد وإضافة للبرنامج
@@ -1806,7 +1806,7 @@ export default function TrainingTab({
                           <button
                             type="button"
                             onClick={() => rejectContributorRequest(reqItem)}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-500/15 text-amber-700 dark:text-amber-300 text-xs font-bold hover:bg-amber-500/25"
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-200 text-xs font-bold hover:bg-slate-200 dark:hover:bg-white/15 transition"
                           >
                             <XCircle className="w-3.5 h-3.5" />
                             رفض
@@ -1841,7 +1841,7 @@ export default function TrainingTab({
             <div className="space-y-1">
               <div className="flex items-center gap-2 flex-wrap">
                 <h4 className="font-bold text-slate-900 dark:text-white">{p.title}</h4>
-                <span className="text-[11px] px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+                <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-[#1a3a6e]/10 dark:bg-white/10 text-[#1a3a6e] dark:text-slate-200 font-semibold">
                   {p.items?.length || 0} حلقات · {p.team?.length || 0} فريق · {p.partnerships?.length || 0} شراكات · {p.participants?.length || 0} مساهمون
                 </span>
               </div>
@@ -1860,7 +1860,7 @@ export default function TrainingTab({
                 <button
                   type="button"
                   onClick={() => { setEditing(JSON.parse(JSON.stringify(p))); setIsNew(false); }}
-                  className="px-3 py-1.5 rounded-lg bg-sky-500/10 text-sky-600 dark:text-sky-400 text-xs font-semibold flex items-center gap-1"
+                  className="px-3 py-1.5 rounded-lg bg-[#1a3a6e]/10 dark:bg-white/10 text-[#1a3a6e] dark:text-white hover:bg-[#1a3a6e] hover:text-white text-xs font-semibold flex items-center gap-1 transition"
                 >
                   <Edit3 className="w-3.5 h-3.5" />
                   تعديل
