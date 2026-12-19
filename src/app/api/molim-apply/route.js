@@ -164,7 +164,7 @@ export async function POST(req) {
         telegram_link: `@${telegramHandle}`,
         social_links: socialLinks ? String(socialLinks).substring(0, 2000) : '',
         notes: recordNotes,
-        status: 'pending',
+        status: 'new',
         source: 'web',
       });
       if (sbError) {

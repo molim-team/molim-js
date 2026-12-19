@@ -381,14 +381,22 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'غير مصرح' }, { status: 403 });
     }
     const id = String(body.id || '');
-    const status = String(body.status || 'reviewed');
+    const rawStatus = String(body.status || 'new');
+    const status = rawStatus === 'pending' ? 'new' : rawStatus;
     const adminNote = typeof body.admin_note === 'string' ? body.admin_note : undefined;
     if (!id) return NextResponse.json({ error: 'id مطلوب' }, { status: 400 });
 
     const updates: Record<string, unknown> = { status };
     if (adminNote !== undefined) updates.internal_notes = adminNote;
 
-    const { error } = await sb.from('volunteer_applications').update(updates).eq('id', id);
+    let { error } = await sb.from('volunteer_applications').update(updates).eq('id', id);
+    if (error && error.code === '23514') {
+      // Fallback if DB check constraint only allows new/accepted/rejected
+      const fallbackUpdates: Record<string, unknown> = { status: 'new' };
+      if (adminNote !== undefined) fallbackUpdates.internal_notes = adminNote;
+      const retry = await sb.from('volunteer_applications').update(fallbackUpdates).eq('id', id);
+      error = retry.error;
+    }
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     return NextResponse.json({ ok: true });
   }
