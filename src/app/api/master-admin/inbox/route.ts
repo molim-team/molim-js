@@ -233,6 +233,22 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true });
   }
 
+  if (action === 'list-training-registrations') {
+    if (!hasSectionAccess(session, 'training') && !hasSectionAccess(session, 'certificates')) {
+      return NextResponse.json({ error: 'غير مصرح' }, { status: 403 });
+    }
+    const { data, error } = await sb
+      .from('training_registrations')
+      .select('id, program_id, program_title, full_name_ar, full_name_en, email, created_at')
+      .order('created_at', { ascending: false })
+      .limit(1000);
+
+    if (error) {
+      return NextResponse.json({ items: [], warning: error.message, tableMissing: true });
+    }
+    return NextResponse.json({ items: data || [] });
+  }
+
   if (action === 'list-certificates') {
     if (!hasSectionAccess(session, 'certificates')) {
       return NextResponse.json({ error: 'غير مصرح' }, { status: 403 });

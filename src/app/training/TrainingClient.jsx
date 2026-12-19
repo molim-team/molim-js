@@ -181,20 +181,13 @@ export default function TrainingClient({
           {programs.length > 0 ? (
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
               {programs.map((program, idx) => {
-                const countLabel =
-                  program.itemsCount > 0
-                    ? `${program.itemsCount} فيديو وبث`
-                    : program.modulesCount > 0
-                      ? `${program.modulesCount} وحدات`
-                      : 'قائمة تشغيل';
-
                 return (
                   <Link
                     key={program.id}
                     href={`/training/${program.id}`}
                     className="group rounded-2xl overflow-hidden bg-slate-50 dark:bg-[#162033] border border-slate-200/80 dark:border-white/10 hover:border-[#ff4500] hover:shadow-lg transition-all flex flex-col"
                   >
-                    {/* غلاف قائمة التشغيل 16:9 */}
+                    {/* غلاف البرنامج التدريبي 16:9 */}
                     <div className="relative aspect-video bg-gradient-to-bl from-[#1a3a6e] via-[#132b54] to-[#0b1933] overflow-hidden">
                       {program.coverImage ? (
                         <img
@@ -213,12 +206,6 @@ export default function TrainingClient({
                           </span>
                         </div>
                       )}
-
-                      {/* شريط عدّاد قائمة التشغيل مثل يوتيوب */}
-                      <div className="absolute inset-y-0 left-0 w-24 bg-black/65 backdrop-blur-xs flex flex-col items-center justify-center text-white gap-1">
-                        <ListVideo size={20} />
-                        <span className="text-xs font-bold text-center px-1">{countLabel}</span>
-                      </div>
 
                       {program.category && (
                         <span className="absolute top-3 right-3 px-2.5 py-1 rounded-lg bg-black/70 text-white text-[11px] font-bold">

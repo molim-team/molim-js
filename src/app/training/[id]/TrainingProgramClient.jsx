@@ -3,6 +3,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
+  AlertCircle,
   ArrowRight,
   Camera,
   CheckCircle2,
@@ -18,11 +19,13 @@ import {
   Layers,
   Link2,
   ListVideo,
+  Mail,
   Play,
   Radio,
   RotateCcw,
   Send,
   UserCheck,
+  UserPlus,
   Users,
   X,
 } from 'lucide-react';
@@ -571,6 +574,191 @@ function BecomeContributorBox({ programTitle }) {
   );
 }
 
+function TrainingRegisterModal({ program, onClose }) {
+  const [fullNameAr, setFullNameAr] = useState('');
+  const [fullNameEn, setFullNameEn] = useState('');
+  const [email, setEmail] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const [successMsg, setSuccessMsg] = useState('');
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    if (fullNameAr.trim().length < 3) {
+      setError('يرجى كتابة الاسم الكامل بالعربية كما هو في جواز السفر.');
+      return;
+    }
+    if (fullNameEn.trim().length < 3 || !/[a-zA-Z]/.test(fullNameEn)) {
+      setError('يرجى كتابة الاسم الكامل بالإنجليزية كما هو في جواز السفر.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setError('يرجى كتابة بريد إلكتروني صحيح لاستلام الشهادة عليه.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await fetch('/api/training-register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          programId: program.id,
+          programTitle: program.title,
+          fullNameAr: fullNameAr.trim(),
+          fullNameEn: fullNameEn.trim(),
+          email: email.trim(),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || 'تعذر إتمام التسجيل حالياً، يرجى المحاولة لاحقاً.');
+      }
+      setSuccessMsg(
+        data.message ||
+          'تم تسجيلك في البرنامج التدريبي بنجاح! ستصلك الشهادة على بريدك الإلكتروني عند إتمام البرنامج 🎉'
+      );
+    } catch (err) {
+      setError(err.message || 'حدث خطأ أثناء التسجيل.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+      dir="rtl"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-lg rounded-3xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 shadow-2xl overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="px-6 py-5 bg-gradient-to-l from-[#1a3a6e] to-[#0f2447] text-white flex items-center justify-between gap-3">
+          <div>
+            <h2 className="font-black text-lg flex items-center gap-2">
+              <UserPlus className="w-5 h-5 text-[#ff4500]" />
+              <span>التسجيل في البرنامج التدريبي</span>
+            </h2>
+            <p className="text-xs text-sky-100 mt-0.5">{program.title}</p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="إغلاق"
+            className="w-8 h-8 rounded-xl bg-white/15 hover:bg-white/25 flex items-center justify-center transition cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-6">
+          {successMsg ? (
+            <div className="p-5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 text-center space-y-3">
+              <CheckCircle2 className="w-10 h-10 text-emerald-600 dark:text-emerald-400 mx-auto" />
+              <p className="font-bold text-sm sm:text-base">{successMsg}</p>
+              <button
+                type="button"
+                onClick={onClose}
+                className="inline-flex items-center justify-center px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition cursor-pointer"
+              >
+                حسناً
+              </button>
+            </div>
+          ) : (
+            <form onSubmit={handleSubmit} className="space-y-4">
+              {/* Passport Name Note */}
+              <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-700/50 text-amber-900 dark:text-amber-200 text-xs leading-relaxed flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-bold">ملاحظة مهمة بخصوص الاسم: </span>
+                  يرجى كتابة الاسم بالعربية والإنجليزية <strong>تماماً كما هو في جواز السفر</strong>، لأن هذا الاسم هو الذي سيُعتمد في التقديم وإصدار الشهادات.
+                </div>
+              </div>
+
+              {error && (
+                <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-semibold">
+                  {error}
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-bold text-slate-800 dark:text-slate-100 mb-1">
+                  1. الاسم الكامل بالعربية (كما في جواز السفر) *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={fullNameAr}
+                  onChange={(e) => setFullNameAr(e.target.value)}
+                  placeholder="مثال: أصيل محمد الصلوي"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-800 dark:text-slate-100 mb-1">
+                  2. الاسم الكامل بالإنجليزية (كما في جواز السفر) *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={fullNameEn}
+                  onChange={(e) => setFullNameEn(e.target.value)}
+                  placeholder="e.g. Aseel Mohammed Al-Salwi"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-sm"
+                  dir="ltr"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-800 dark:text-slate-100 mb-1">
+                  3. البريد الإلكتروني *
+                </label>
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="name@example.com"
+                    className="w-full pl-9 pr-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-sm"
+                    dir="ltr"
+                  />
+                </div>
+                <p className="text-[11px] text-[#1a3a6e] dark:text-sky-300 font-semibold mt-1.5 leading-relaxed">
+                  ضروري كتابة البريد الإلكتروني بشكل صحيح، لأن هذا هو البريد الذي ستصلك عليه الشهادة بعد إتمام البرنامج التدريبي.
+                </p>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-white/10 text-xs font-bold text-slate-600 dark:text-slate-300 cursor-pointer"
+                >
+                  إلغاء
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#ff4500] hover:bg-[#e63e00] text-white text-xs sm:text-sm font-bold shadow-sm transition disabled:opacity-50 cursor-pointer"
+                >
+                  <UserPlus className="w-4 h-4" />
+                  <span>{submitting ? 'جاري التسجيل...' : 'تأكيد التسجيل'}</span>
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function TrainingProgramClient({ program }) {
   const items = useMemo(
     () =>
@@ -616,6 +804,7 @@ export default function TrainingProgramClient({ program }) {
   const [itemFilter, setItemFilter] = useState('all');
   const [answers, setAnswers] = useState({});
   const [submitted, setSubmitted] = useState(false);
+  const [showRegisterModal, setShowRegisterModal] = useState(false);
 
   const stripRef = useRef(null);
 
@@ -672,18 +861,29 @@ export default function TrainingProgramClient({ program }) {
             العودة إلى البرامج التدريبية
           </Link>
 
-          {program?.playlistUrl && (
-            <a
-              href={normalizeExternalUrl(program.playlistUrl)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-red-600 text-white text-xs font-bold hover:bg-red-700 transition shadow-sm"
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setShowRegisterModal(true)}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#ff4500] hover:bg-[#e63e00] text-white text-xs font-bold transition shadow-sm cursor-pointer"
             >
-              <YouTubeIcon className="w-4 h-4" />
-              <span>فتح قائمة التشغيل في يوتيوب</span>
-              <ExternalLink className="w-3.5 h-3.5" />
-            </a>
-          )}
+              <UserPlus className="w-4 h-4" />
+              <span>التسجيل في البرنامج التدريبي</span>
+            </button>
+
+            {program?.playlistUrl && (
+              <a
+                href={normalizeExternalUrl(program.playlistUrl)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-red-600 text-white text-xs font-bold hover:bg-red-700 transition shadow-sm"
+              >
+                <YouTubeIcon className="w-4 h-4" />
+                <span>فتح قائمة التشغيل في يوتيوب</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            )}
+          </div>
         </div>
 
         {/* 1. Program Header + Top Video Strip */}
@@ -1178,6 +1378,12 @@ export default function TrainingProgramClient({ program }) {
           <BecomeContributorBox programTitle={program.title} />
         </CircleCreditsStrip>
       </div>
+      {showRegisterModal && (
+        <TrainingRegisterModal
+          program={program}
+          onClose={() => setShowRegisterModal(false)}
+        />
+      )}
     </main>
   );
 }

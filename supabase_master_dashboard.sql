@@ -214,3 +214,21 @@ CREATE INDEX IF NOT EXISTS idx_llamam_channel_posts_published
   ON llamam_channel_posts (published_at DESC);
 
 ALTER TABLE llamam_channel_posts ENABLE ROW LEVEL SECURITY;
+
+
+-- ============================================================
+-- 7. تسجيلات المتدربين في البرامج التدريبية (/training/[id])
+-- ============================================================
+CREATE TABLE IF NOT EXISTS training_registrations (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  program_id TEXT NOT NULL,
+  program_title TEXT NOT NULL,
+  full_name_ar TEXT NOT NULL,
+  full_name_en TEXT NOT NULL,
+  email TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT uq_training_registration_program_email UNIQUE (program_id, email)
+);
+
+CREATE INDEX IF NOT EXISTS idx_training_registrations_program
+  ON training_registrations (program_id, created_at DESC);

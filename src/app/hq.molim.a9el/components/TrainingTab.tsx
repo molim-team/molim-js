@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   Bell,
   CheckCircle2,
+  Download,
   Edit3,
   ExternalLink,
   Handshake,
@@ -16,6 +17,7 @@ import {
   Trash2,
   Upload,
   UserCheck,
+  UserPlus,
   Users,
   X,
   XCircle,
@@ -82,6 +84,16 @@ export interface TrainingProgram {
   questions: TrainingQuestion[];
 }
 
+export interface TrainingRegistrationRecord {
+  id: string;
+  program_id: string;
+  program_title: string;
+  full_name_ar: string;
+  full_name_en: string;
+  email: string;
+  created_at: string;
+}
+
 export interface TrainingData {
   programs: TrainingProgram[];
   livestreams?: TrainingMediaItem[];
@@ -117,12 +129,65 @@ export default function TrainingTab({
   const canDelete = checkPermission(permissions, 'training.delete');
   const canOpenEditor = canEditBasic || canManageMedia || canManageModules || canManageQuestions;
 
-  const [subTab, setSubTab] = useState<'programs' | 'contributors'>('programs');
+  const [subTab, setSubTab] = useState<'programs' | 'registrations' | 'contributors'>('programs');
   const [editing, setEditing] = useState<TrainingProgram | null>(null);
   const [isNew, setIsNew] = useState(false);
   const [saving, setSaving] = useState(false);
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
   const [selectedProgramMap, setSelectedProgramMap] = useState<Record<string, string>>({});
+  const [registrations, setRegistrations] = useState<TrainingRegistrationRecord[]>([]);
+  const [regFilterProgram, setRegFilterProgram] = useState('all');
+  const [loadingRegs, setLoadingRegs] = useState(false);
+  const [regTableMissing, setRegTableMissing] = useState(false);
+
+  const loadRegistrations = async () => {
+    setLoadingRegs(true);
+    try {
+      const res = await masterFetch('/api/master-admin/inbox', token, {
+        action: 'list-training-registrations',
+      });
+      setRegistrations(Array.isArray(res.items) ? res.items : []);
+      setRegTableMissing(Boolean(res.tableMissing));
+    } catch {
+      // Ignore if unavailable
+    } finally {
+      setLoadingRegs(false);
+    }
+  };
+
+  useEffect(() => {
+    loadRegistrations();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token]);
+
+  const filteredRegistrations =
+    regFilterProgram === 'all'
+      ? registrations
+      : registrations.filter((r) => r.program_id === regFilterProgram);
+
+  const exportRegistrationsCsv = () => {
+    const headers = ['الاسم بالعربي', 'الاسم بالإنجليزي', 'البريد الإلكتروني', 'البرنامج التدريبي', 'تاريخ التسجيل'];
+    const escapeCell = (v: string) => `"${String(v || '').replace(/"/g, '""')}"`;
+    const rows = filteredRegistrations.map((r) =>
+      [
+        r.full_name_ar,
+        r.full_name_en,
+        r.email,
+        r.program_title,
+        new Date(r.created_at).toLocaleString('ar-SA'),
+      ]
+        .map(escapeCell)
+        .join(',')
+    );
+    const csv = '\uFEFF' + [headers.map(escapeCell).join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `training-registrations-${regFilterProgram}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   const programs = data?.programs || [];
   const pendingContributorsCount = contributorRequests.filter((r) => r.status === 'pending').length;
@@ -1100,6 +1165,18 @@ export default function TrainingTab({
           </button>
           <button
             type="button"
+            onClick={() => setSubTab('registrations')}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition ${
+              subTab === 'registrations'
+                ? 'bg-[#ff4500] text-white shadow-sm'
+                : 'bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200'
+            }`}
+          >
+            <UserPlus className="w-3.5 h-3.5" />
+            <span>المسجّلون في البرامج ({registrations.length})</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setSubTab('contributors')}
             className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition ${
               subTab === 'contributors'
@@ -1147,6 +1224,30 @@ export default function TrainingTab({
           </button>
         )}
 
+        {subTab === 'registrations' && (
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={loadRegistrations}
+              disabled={loadingRegs}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 dark:bg-white/10 text-xs font-semibold"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loadingRegs ? 'animate-spin' : ''}`} />
+              تحديث
+            </button>
+            {filteredRegistrations.length > 0 && (
+              <button
+                type="button"
+                onClick={exportRegistrationsCsv}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+              >
+                <Download className="w-3.5 h-3.5" />
+                تصدير CSV ({filteredRegistrations.length})
+              </button>
+            )}
+          </div>
+        )}
+
         {subTab === 'contributors' && onRefreshContributors && (
           <button
             type="button"
@@ -1159,7 +1260,80 @@ export default function TrainingTab({
         )}
       </div>
 
-      {subTab === 'contributors' ? (
+      {subTab === 'registrations' ? (
+        <div className="space-y-3">
+          {regTableMissing && (
+            <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-700/50 text-xs text-amber-900 dark:text-amber-200">
+              جدول <code className="font-mono font-bold">training_registrations</code> غير منشأ بعد في Supabase. شغّل كود SQL الخاص به في Supabase SQL Editor لتفعيل حفظ وعرض المسجّلين.
+            </div>
+          )}
+
+          {programs.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setRegFilterProgram('all')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold ${
+                  regFilterProgram === 'all'
+                    ? 'bg-[#1a3a6e] text-white'
+                    : 'bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10'
+                }`}
+              >
+                كل البرامج ({registrations.length})
+              </button>
+              {programs.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => setRegFilterProgram(p.id)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold ${
+                    regFilterProgram === p.id
+                      ? 'bg-[#1a3a6e] text-white'
+                      : 'bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10'
+                  }`}
+                >
+                  {p.title} ({registrations.filter((r) => r.program_id === p.id).length})
+                </button>
+              ))}
+            </div>
+          )}
+
+          {filteredRegistrations.length === 0 ? (
+            <div className="p-8 text-center rounded-2xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 text-sm text-slate-500">
+              لا يوجد مسجّلون في هذا البرنامج حتى الآن.
+            </div>
+          ) : (
+            <div className="rounded-2xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 overflow-x-auto">
+              <table className="w-full text-xs text-right">
+                <thead className="bg-slate-50 dark:bg-white/5 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-white/10">
+                  <tr>
+                    <th className="py-3 px-4 font-bold">#</th>
+                    <th className="py-3 px-4 font-bold">الاسم بالعربي</th>
+                    <th className="py-3 px-4 font-bold">الاسم بالإنجليزي</th>
+                    <th className="py-3 px-4 font-bold">البريد الإلكتروني</th>
+                    <th className="py-3 px-4 font-bold">البرنامج</th>
+                    <th className="py-3 px-4 font-bold">التاريخ</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-white/5">
+                  {filteredRegistrations.map((r, i) => (
+                    <tr key={r.id} className="hover:bg-slate-50/70 dark:hover:bg-white/[0.02]">
+                      <td className="py-2.5 px-4 text-slate-400">{i + 1}</td>
+                      <td className="py-2.5 px-4 font-bold text-slate-900 dark:text-white">{r.full_name_ar}</td>
+                      <td className="py-2.5 px-4 font-semibold" dir="ltr">{r.full_name_en}</td>
+                      <td className="py-2.5 px-4 text-sky-600 dark:text-sky-400" dir="ltr">{r.email}</td>
+                      <td className="py-2.5 px-4">{r.program_title}</td>
+                      <td className="py-2.5 px-4 text-slate-500">
+                        {new Date(r.created_at).toLocaleDateString('ar-SA')}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      ) : subTab === 'contributors' ? (
         <div className="space-y-3">
           {contributorRequests.length === 0 ? (
             <div className="p-8 text-center rounded-2xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 text-sm text-slate-500">
