@@ -4,7 +4,7 @@ import { getSupabase } from '@/lib/supabase';
 // Simple in-memory rate limiting
 const rateLimitStore = new Map();
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000; // 10 minutes
-const MAX_REQUESTS_PER_WINDOW = 5;
+const MAX_REQUESTS_PER_WINDOW = 25;
 
 function checkRateLimit(ip) {
   const now = Date.now();
@@ -34,7 +34,8 @@ export async function OPTIONS() {
 
 export async function POST(req) {
   try {
-    const ip = req.headers.get('x-forwarded-for') || req.headers.get('x-real-ip') || 'unknown';
+    const rawIp = req.headers.get('x-forwarded-for') || req.headers.get('x-real-ip') || 'unknown';
+    const ip = rawIp.split(',')[0].trim() || 'unknown';
     
     if (!checkRateLimit(ip)) {
       return NextResponse.json(

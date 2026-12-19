@@ -480,7 +480,9 @@ export default function MolimApply() {
       setSubmitStatus('error');
       setErrorMessage(
         lastResult && lastResult.message
-          ? lastResult.message + ' حاولنا عدة مرات ولم ننجح، الرجاء المحاولة مرة أخرى بعد قليل.'
+          ? lastResult.retryable
+            ? lastResult.message + ' حاولنا عدة مرات ولم ننجح، الرجاء المحاولة مرة أخرى بعد قليل.'
+            : lastResult.message
           : 'حدث خطأ أثناء إرسال الطلب، الرجاء المحاولة مرة أخرى.'
       );
     }
