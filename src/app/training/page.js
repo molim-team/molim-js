@@ -1,9 +1,8 @@
-import fs from 'fs/promises';
-import path from 'path';
 import { fetchChannelYouTubeContent, getYouTubeThumbnail } from '@/lib/youtube';
+import { getLiveTrainingData } from '@/lib/trainingData';
 import TrainingClient from './TrainingClient';
 
-export const revalidate = 1800; // تحديث تلقائي كل 30 دقيقة لجلب أحدث بثوث وفيديوهات يوتيوب
+export const dynamic = 'force-dynamic';
 
 export const metadata = {
   title: 'البرامج التدريبية والبثوث | مُلم',
@@ -31,14 +30,7 @@ function mergeUniqueByUrlOrId(primary = [], secondary = []) {
 }
 
 export default async function TrainingPage() {
-  let trainingData = { programs: [], livestreams: [], videos: [] };
-  try {
-    const filePath = path.join(process.cwd(), 'public', 'data', 'training.json');
-    const raw = await fs.readFile(filePath, 'utf-8');
-    trainingData = JSON.parse(raw);
-  } catch {
-    trainingData = { programs: [], livestreams: [], videos: [] };
-  }
+  const trainingData = await getLiveTrainingData();
 
   const programs = (trainingData.programs || [])
     .filter((p) => p.active !== false)

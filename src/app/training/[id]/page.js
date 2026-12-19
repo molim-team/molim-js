@@ -1,23 +1,12 @@
-import fs from 'fs/promises';
-import path from 'path';
 import { notFound } from 'next/navigation';
+import { getLiveTrainingData } from '@/lib/trainingData';
 import TrainingProgramClient from './TrainingProgramClient';
 
-export const revalidate = 60;
-
-async function getTrainingData() {
-  try {
-    const filePath = path.join(process.cwd(), 'public', 'data', 'training.json');
-    const raw = await fs.readFile(filePath, 'utf-8');
-    return JSON.parse(raw);
-  } catch {
-    return { programs: [], livestreams: [], videos: [] };
-  }
-}
+export const dynamic = 'force-dynamic';
 
 export async function generateMetadata({ params }) {
   const { id } = await params;
-  const trainingData = await getTrainingData();
+  const trainingData = await getLiveTrainingData();
   const program = (trainingData.programs || []).find((p) => p.id === id);
   if (!program) return { title: 'برنامج تدريبي غير موجود | مُلم' };
   return {
@@ -28,7 +17,7 @@ export async function generateMetadata({ params }) {
 
 export default async function TrainingProgramPage({ params }) {
   const { id } = await params;
-  const trainingData = await getTrainingData();
+  const trainingData = await getLiveTrainingData();
   const program = (trainingData.programs || []).find((p) => p.id === id && p.active !== false);
   if (!program) notFound();
   return <TrainingProgramClient program={program} />;
