@@ -22,7 +22,7 @@
           "attendanceCode": "خالد حمدان",
           "attendanceOpenedAt": "2026-12-19T07:34:49.573Z",
           "attendanceClosedAt": "2026-12-20T07:34:49.573Z",
-          "attendanceManuallyClosed": false
+          "attendanceManuallyClosed": true
         }
       ],
       "team": [
