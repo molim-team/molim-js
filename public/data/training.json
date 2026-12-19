@@ -18,7 +18,11 @@
           "url": "https://www.youtube.com/live/wajPR7SC0Gw?si=WFmg9vc1EBUgMkXO",
           "duration": "",
           "upcoming": true,
-          "scheduledDate": "الخميس 1 يناير  • 8:00 مساءً"
+          "scheduledDate": "الخميس 1 يناير  • 8:00 مساءً",
+          "attendanceCode": "خالد حمدان",
+          "attendanceOpenedAt": "2026-12-19T07:34:49.573Z",
+          "attendanceClosedAt": "2026-12-20T07:34:49.573Z",
+          "attendanceManuallyClosed": false
         }
       ],
       "team": [
