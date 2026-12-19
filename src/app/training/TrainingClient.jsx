@@ -137,14 +137,16 @@ export default function TrainingClient({
               <ListVideo size={16} />
               <span>البرامج التدريبية ({programs.length})</span>
             </button>
-            <button
-              type="button"
-              onClick={() => scrollToSection('livestreams-section')}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/15 text-white border border-white/25 text-xs md:text-sm font-bold hover:bg-white/25 transition cursor-pointer"
-            >
-              <Radio size={16} />
-              <span>البثوث ({livestreams.length})</span>
-            </button>
+            {livestreams.length > 0 && (
+              <button
+                type="button"
+                onClick={() => scrollToSection('livestreams-section')}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/15 text-white border border-white/25 text-xs md:text-sm font-bold hover:bg-white/25 transition cursor-pointer"
+              >
+                <Radio size={16} />
+                <span>البثوث ({livestreams.length})</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => scrollToSection('videos-section')}
@@ -247,20 +249,21 @@ export default function TrainingClient({
         </section>
 
         {/* ===== 2. قسم البثوث ===== */}
-        <section id="livestreams-section" className="scroll-mt-24 space-y-6">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <div className="inline-flex items-center gap-2 text-xs font-bold text-rose-600 dark:text-rose-400 mb-1">
-                <Radio size={15} />
-                <span>مباشر ومسجّل من قناة يوتيوب</span>
+        {livestreams.length > 0 && (
+          <section id="livestreams-section" className="scroll-mt-24 space-y-6">
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <div className="inline-flex items-center gap-2 text-xs font-bold text-rose-600 dark:text-rose-400 mb-1">
+                  <Radio size={15} />
+                  <span>مباشر ومسجّل</span>
+                </div>
+                <h2 className="text-2xl sm:text-3xl font-black text-[#1a3a6e] dark:text-white">
+                  البثوث المباشرة والمسجّلة
+                </h2>
+                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+                  البثوث المباشرة واللقاءات التفاعلية المختارة من منصة مُلم.
+                </p>
               </div>
-              <h2 className="text-2xl sm:text-3xl font-black text-[#1a3a6e] dark:text-white">
-                البثوث المباشرة والمسجّلة
-              </h2>
-              <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-                جميع أنواع البثوث واللقاءات التفاعلية تُضاف تلقائياً من قناة مُلم على يوتيوب.
-              </p>
-            </div>
 
             {livestreams.length > 0 && (
               <div className="flex flex-wrap gap-2">
@@ -421,18 +424,16 @@ export default function TrainingClient({
               </a>
             </div>
           )}
-        </section>
+          </section>
+        )}
 
-        {/* ===== 3. قسم فيديوهات اليوتيوب (الطويلة فقط) ===== */}
+        {/* ===== 3. قسم فيديوهات اليوتيوب ===== */}
         <section id="videos-section" className="scroll-mt-24 space-y-6">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <div className="inline-flex items-center gap-2 text-xs font-bold text-[#ff4500] mb-1">
-                <Sparkles size={15} />
-                <span>الفيديوهات الطويلة فقط — بدون Shorts</span>
-              </div>
-              <h2 className="text-2xl sm:text-3xl font-black text-[#1a3a6e] dark:text-white">
-                فيديوهات اليوتيوب
+              <h2 className="inline-flex items-center gap-2 text-2xl sm:text-3xl font-black text-[#1a3a6e] dark:text-white">
+                <Sparkles size={20} className="text-[#ff4500] shrink-0" />
+                <span>فيديوهات اليوتيوب</span>
               </h2>
               <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
                 أحدث الشروحات والفيديوهات الكاملة من قناة مُلم، تُحدّث تلقائياً مع كل فيديو جديد.
@@ -552,10 +553,10 @@ export default function TrainingClient({
                 <Film size={22} />
               </div>
               <p className="font-bold text-[#1a3a6e] dark:text-white">
-                سيتم عرض الفيديوهات الطويلة تلقائياً فور ربط مفتاح يوتيوب
+                سيتم عرض الفيديوهات تلقائياً فور ربط مفتاح يوتيوب
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
-                يتم جلب الفيديوهات الطويلة تلقائياً من قناة مُلم مع استبعاد المقاطع القصيرة (Shorts).
+                يتم جلب الفيديوهات تلقائياً من قناة مُلم على يوتيوب.
               </p>
               <a
                 href={`${channelUrl}/videos`}

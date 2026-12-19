@@ -14,6 +14,7 @@ import {
   KeyRound,
   Link2,
   Plus,
+  Radio,
   RefreshCw,
   Save,
   Shuffle,
@@ -111,9 +112,20 @@ export interface TrainingRegistrationRecord {
   created_at: string;
 }
 
+export interface TrainingLivestreamItem {
+  id: string;
+  title: string;
+  url: string;
+  liveStatus?: 'live' | 'upcoming' | 'recorded';
+  category?: string;
+  duration?: string;
+  thumbnail?: string;
+  publishedAt?: string;
+}
+
 export interface TrainingData {
   programs: TrainingProgram[];
-  livestreams?: TrainingMediaItem[];
+  livestreams?: TrainingLivestreamItem[];
   videos?: TrainingMediaItem[];
 }
 
@@ -180,9 +192,11 @@ export default function TrainingTab({
   const canDelete = checkPermission(permissions, 'training.delete');
   const canOpenEditor = canEditBasic || canManageMedia || canManageModules || canManageQuestions;
 
-  const [subTab, setSubTab] = useState<'programs' | 'registrations' | 'contributors'>('programs');
+  const [subTab, setSubTab] = useState<'programs' | 'livestreams' | 'registrations' | 'contributors'>('programs');
   const [editing, setEditing] = useState<TrainingProgram | null>(null);
   const [isNew, setIsNew] = useState(false);
+  const [editingStream, setEditingStream] = useState<TrainingLivestreamItem | null>(null);
+  const [isNewStream, setIsNewStream] = useState(false);
   const [saving, setSaving] = useState(false);
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
   const [selectedProgramMap, setSelectedProgramMap] = useState<Record<string, string>>({});
@@ -543,6 +557,81 @@ export default function TrainingTab({
     if (!canDelete) return;
     if (!confirm('هل تريد حذف هذا البرنامج التدريبي؟')) return;
     await persist(programs.filter((p) => p.id !== id), `Delete training program: ${id}`, 'delete');
+  };
+
+  const livestreams: TrainingLivestreamItem[] = Array.isArray(data.livestreams) ? data.livestreams : [];
+  const canManageStreams = canCreate || canEditBasic || canManageMedia;
+
+  const persistLivestreams = async (
+    nextLivestreams: TrainingLivestreamItem[],
+    commitMsg: string,
+    operation: 'create' | 'edit' | 'delete'
+  ) => {
+    setSaving(true);
+    try {
+      const nextData: TrainingData = {
+        ...data,
+        livestreams: nextLivestreams,
+      };
+      const res = await masterFetch('/api/master-admin/github', token, {
+        action: 'save',
+        fileKey: 'training',
+        operation,
+        sha,
+        data: nextData,
+        commitMessage: commitMsg,
+      });
+      onUpdated(nextData, res.newSha || sha);
+      onNotify('تم حفظ البثوث المباشرة بنجاح ✅', 'success');
+      return true;
+    } catch (err) {
+      onNotify((err as Error).message, 'error');
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSaveStream = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingStream) return;
+    if (!editingStream.title.trim() || !editingStream.url.trim()) {
+      onNotify('يرجى إدخال عنوان البث ورابطه', 'error');
+      return;
+    }
+    const cleanedStream: TrainingLivestreamItem = {
+      ...editingStream,
+      title: editingStream.title.trim(),
+      url: editingStream.url.trim(),
+      category: editingStream.category?.trim() || '',
+      duration: editingStream.duration?.trim() || '',
+      thumbnail: editingStream.thumbnail?.trim() || '',
+      liveStatus: editingStream.liveStatus || 'live',
+      publishedAt: editingStream.publishedAt || new Date().toISOString(),
+    };
+    const nextLivestreams = isNewStream
+      ? [cleanedStream, ...livestreams]
+      : livestreams.map((s) => (s.id === cleanedStream.id ? cleanedStream : s));
+
+    const ok = await persistLivestreams(
+      nextLivestreams,
+      `${isNewStream ? 'Add' : 'Update'} livestream: ${cleanedStream.title}`,
+      isNewStream ? 'create' : 'edit'
+    );
+    if (ok) {
+      setEditingStream(null);
+      setIsNewStream(false);
+    }
+  };
+
+  const handleDeleteStream = async (id: string) => {
+    if (!canDelete && !canManageStreams) return;
+    if (!confirm('هل تريد حذف هذا البث المباشر؟')) return;
+    await persistLivestreams(
+      livestreams.filter((s) => s.id !== id),
+      `Delete livestream: ${id}`,
+      'delete'
+    );
   };
 
   if (editing) {
@@ -1449,6 +1538,18 @@ export default function TrainingTab({
           </button>
           <button
             type="button"
+            onClick={() => setSubTab('livestreams')}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition ${
+              subTab === 'livestreams'
+                ? 'bg-[#1a3a6e] text-white shadow-sm'
+                : 'bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200 hover:border-[#ff4500]/50'
+            }`}
+          >
+            <Radio className="w-3.5 h-3.5" />
+            <span>البثوث المباشرة ({livestreams.length})</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setSubTab('registrations')}
             className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition ${
               subTab === 'registrations'
@@ -1508,6 +1609,28 @@ export default function TrainingTab({
           </button>
         )}
 
+        {subTab === 'livestreams' && canManageStreams && !editingStream && (
+          <button
+            type="button"
+            onClick={() => {
+              setEditingStream({
+                id: `stream-${Date.now()}`,
+                title: '',
+                url: '',
+                liveStatus: 'live',
+                category: '',
+                duration: '',
+                thumbnail: '',
+              });
+              setIsNewStream(true);
+            }}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#ff4500] text-white text-sm font-bold shrink-0"
+          >
+            <Plus className="w-4 h-4" />
+            بث مباشر جديد
+          </button>
+        )}
+
         {subTab === 'registrations' && (
           <div className="flex items-center gap-2">
             <button
@@ -1544,7 +1667,209 @@ export default function TrainingTab({
         )}
       </div>
 
-      {subTab === 'registrations' ? (
+      {subTab === 'livestreams' ? (
+        <div className="space-y-4">
+          {editingStream && (
+            <form
+              onSubmit={handleSaveStream}
+              className="space-y-4 bg-white dark:bg-[#0f172a] p-5 rounded-2xl border border-slate-200 dark:border-white/10"
+            >
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-white/10">
+                <h3 className="font-bold text-base">
+                  {isNewStream ? 'إضافة بث مباشر جديد' : `تعديل البث: ${editingStream.title}`}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingStream(null);
+                    setIsNewStream(false);
+                  }}
+                  className="text-xs px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-white/10"
+                >
+                  إلغاء
+                </button>
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold mb-1">عنوان البث</label>
+                  <input
+                    type="text"
+                    value={editingStream.title}
+                    onChange={(e) => setEditingStream({ ...editingStream, title: e.target.value })}
+                    placeholder="مثال: لقاء تعريفي عن منحة الحكومة المجرية"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-sm"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">رابط البث في يوتيوب</label>
+                  <input
+                    type="url"
+                    value={editingStream.url}
+                    onChange={(e) => setEditingStream({ ...editingStream, url: e.target.value })}
+                    placeholder="https://www.youtube.com/live/..."
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-sm"
+                    dir="ltr"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="grid sm:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold mb-1">حالة البث</label>
+                  <CustomSelect
+                    value={editingStream.liveStatus || 'live'}
+                    onChange={(val) =>
+                      setEditingStream({
+                        ...editingStream,
+                        liveStatus: val as 'live' | 'upcoming' | 'recorded',
+                      })
+                    }
+                    options={[
+                      { value: 'live', label: 'مباشر الآن' },
+                      { value: 'upcoming', label: 'بث قادم' },
+                      { value: 'recorded', label: 'بث مسجّل' },
+                    ]}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">التصنيف (اختياري)</label>
+                  <input
+                    type="text"
+                    value={editingStream.category || ''}
+                    onChange={(e) => setEditingStream({ ...editingStream, category: e.target.value })}
+                    placeholder="مثال: لقاء تعريفي"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">المدة (اختياري)</label>
+                  <input
+                    type="text"
+                    value={editingStream.duration || ''}
+                    onChange={(e) => setEditingStream({ ...editingStream, duration: e.target.value })}
+                    placeholder="1:15:00"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-sm"
+                    dir="ltr"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold mb-1">
+                  رابط الصورة المصغرة (اختياري — تُجلب تلقائياً من يوتيوب عند تركه فارغاً)
+                </label>
+                <input
+                  type="url"
+                  value={editingStream.thumbnail || ''}
+                  onChange={(e) => setEditingStream({ ...editingStream, thumbnail: e.target.value })}
+                  placeholder="https://..."
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-sm"
+                  dir="ltr"
+                />
+              </div>
+
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#ff4500] text-white text-sm font-bold disabled:opacity-50"
+                >
+                  <Save className="w-4 h-4" />
+                  {saving ? 'جاري الحفظ...' : 'حفظ البث المباشر'}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {livestreams.length === 0 ? (
+            <div className="p-8 rounded-2xl bg-white dark:bg-[#0f172a] border border-dashed border-slate-300 dark:border-white/15 text-center space-y-2">
+              <Radio className="w-8 h-8 text-rose-500 mx-auto" />
+              <p className="font-bold text-sm text-slate-900 dark:text-white">
+                لا توجد بثوث مضافة حالياً
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                قسم البثوث مخفي تلقائياً من صفحة البرامج التدريبية طالما لا يوجد أي بث مضاف هنا.
+              </p>
+            </div>
+          ) : (
+            <div className="grid gap-3">
+              {livestreams.map((stream) => (
+                <div
+                  key={stream.id}
+                  className="p-4 rounded-2xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h4 className="font-bold text-slate-900 dark:text-white">{stream.title}</h4>
+                      <span
+                        className={`text-[11px] px-2.5 py-0.5 rounded-full font-bold ${
+                          stream.liveStatus === 'live'
+                            ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+                            : stream.liveStatus === 'upcoming'
+                              ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                              : 'bg-slate-100 dark:bg-white/10 text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        {stream.liveStatus === 'live'
+                          ? 'مباشر الآن'
+                          : stream.liveStatus === 'upcoming'
+                            ? 'بث قادم'
+                            : 'بث مسجّل'}
+                      </span>
+                      {stream.category && (
+                        <span className="text-[11px] px-2 py-0.5 rounded-full bg-[#1a3a6e]/10 dark:bg-white/10 text-[#1a3a6e] dark:text-slate-200 font-semibold">
+                          {stream.category}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 truncate" dir="ltr">
+                      {stream.url}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <a
+                      href={stream.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-white/10 text-xs font-semibold flex items-center gap-1"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      فتح
+                    </a>
+                    {canManageStreams && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingStream({ ...stream });
+                          setIsNewStream(false);
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-[#1a3a6e]/10 dark:bg-white/10 text-[#1a3a6e] dark:text-white hover:bg-[#1a3a6e] hover:text-white text-xs font-semibold flex items-center gap-1 transition"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                        تعديل
+                      </button>
+                    )}
+                    {(canDelete || canManageStreams) && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteStream(stream.id)}
+                        disabled={saving}
+                        className="px-3 py-1.5 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 text-xs font-semibold flex items-center gap-1"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        حذف
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : subTab === 'registrations' ? (
         <div className="space-y-3">
           {regTableMissing && (
             <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-700/50 text-xs text-amber-900 dark:text-amber-200">

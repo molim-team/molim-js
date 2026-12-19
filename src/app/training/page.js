@@ -53,7 +53,7 @@ export default async function TrainingPage() {
 
   const yt = await fetchChannelYouTubeContent();
 
-  const livestreams = mergeUniqueByUrlOrId(trainingData.livestreams || [], yt.livestreams || []);
+  const livestreams = mergeUniqueByUrlOrId(trainingData.livestreams || []);
   const videos = mergeUniqueByUrlOrId(trainingData.videos || [], yt.videos || []);
 
   return (
