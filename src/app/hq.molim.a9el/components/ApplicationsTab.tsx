@@ -188,6 +188,8 @@ export default function ApplicationsTab({
   const [emailTarget, setEmailTarget] = useState<ApplicantRecord | null>(null);
   const [emailForm, setEmailForm] = useState({
     sender: 'hr@molim.team' as 'hr@molim.team' | 'info@molim.team',
+    templateType: 'stage2' as 'stage2' | 'standard',
+    referenceCode: '',
     subject: '',
     message: '',
     nextStatus: '' as string,
@@ -295,35 +297,42 @@ export default function ApplicationsTab({
     item: ApplicantRecord,
     preset: 'accept' | 'interview' | 'reject' | 'custom' = 'accept'
   ) => {
-    const firstName = item.full_name.trim().split(/\s+/)[0] || item.full_name;
+    const fullName = item.full_name.trim();
     const roleLabel = isAmb ? 'برنامج سفراء مُلِم' : 'فريق مُلِم التطوعي';
     const trackOrDept = isAmbassador(item) ? item.representation_track : item.department;
+    const generatedCode = String(10000 + Math.floor(Math.random() * 90000));
 
     let subject = '';
     let message = '';
     let nextStatus = '';
+    let templateType: 'stage2' | 'standard' = 'standard';
 
     if (preset === 'accept') {
-      subject = `تهانينا! تم قبولك في ${roleLabel}`;
-      message = `مرحباً ${firstName}،\n\nيسعدنا إبلاغك بقبول طلبك للانضمام إلى ${roleLabel}${trackOrDept ? ` (${trackOrDept})` : ''}.\n\nسيتواصل معك فريق التنسيق قريباً عبر حسابك في تليجرام (${item.telegram_handle}) لاستكمال خطوات الانضمام والبدء.\n\nأهلاً بك في عائلة مُلِم!`;
+      templateType = 'stage2';
+      subject = `تهانينا! تم تأهيلك للمرحلة الثانية — ${roleLabel}`;
+      message = isAmb
+        ? `يسرّنا إبلاغك بأنه تم تأهيلك للانتقال إلى المرحلة الثانية من عملية الانضمام إلى ${roleLabel} (${trackOrDept}).\nنُقدّر اهتمامك ورغبتك الصادقة في الانضمام إلينا، ونتطلع باهتمام إلى التعرف عليك بصورة أكبر في المرحلة القادمة.`
+        : `يسرّنا إبلاغك بأنه تم تأهيلك للانتقال إلى المرحلة الثانية من عملية الانضمام إلى فريق مُلِم كمتطوع في قسم (${trackOrDept}).\nنُقدّر اهتمامك ورغبتك الصادقة في الانضمام إلينا، ونتطلع باهتمام إلى التعرف عليك بصورة أكبر في المرحلة القادمة.`;
       nextStatus = 'accepted';
     } else if (preset === 'interview') {
       subject = `دعوة لمقابلة تعريفية — ${roleLabel}`;
-      message = `مرحباً ${firstName}،\n\nاطلعنا باهتمام على طلبك للانضمام إلى ${roleLabel}، ونود دعوتك لمقابلة تعريفية قصيرة للتعرف عليك أكثر.\n\nيرجى الرد على هذا البريد أو متابعة رسائلنا على تليجرام (${item.telegram_handle}) لتحديد الموعد المناسب.\n\nمع خالص التحية،\nفريق مُلِم`;
+      message = `عزيزي/عزيزتي ${fullName}،\n\nاطلعنا باهتمام على طلبك للانضمام إلى ${roleLabel} (${trackOrDept})، ونود دعوتك لمقابلة تعريفية قصيرة للتعرف عليك أكثر.\n\nيرجى الرد على هذا البريد أو متابعة رسائلنا على تليجرام (${item.telegram_handle}) لتحديد الموعد المناسب.\n\nمع خالص التحية،\nفريق مُلِم`;
       nextStatus = 'interview';
     } else if (preset === 'reject') {
       subject = `تحديث بخصوص طلبك في ${roleLabel}`;
-      message = `مرحباً ${firstName}،\n\nنشكرك جزيل الشكر على اهتمامك ورغبتك في الانضمام إلى ${roleLabel}.\n\nنعتذر لعدم التمكن من قبول طلبك في هذه المرحلة نظراً لاكتمال المقاعد المتاحة، ويسعدنا إبقاؤك على تواصل لفرص قادمة بإذن الله.\n\nنتمنى لك كل التوفيق،\nفريق مُلِم`;
+      message = `عزيزي/عزيزتي ${fullName}،\n\nنشكرك جزيل الشكر على اهتمامك ورغبتك في الانضمام إلى ${roleLabel}.\n\nنعتذر لعدم التمكن من قبول طلبك في هذه المرحلة نظراً لاكتمال المقاعد المتاحة، ويسعدنا إبقاؤك على تواصل لفرص قادمة بإذن الله.\n\nنتمنى لك كل التوفيق،\nفريق مُلِم`;
       nextStatus = 'rejected';
     } else {
       subject = `رسالة من فريق مُلِم — ${roleLabel}`;
-      message = `مرحباً ${firstName}،\n\n`;
+      message = `عزيزي/عزيزتي ${fullName}،\n\n`;
       nextStatus = '';
     }
 
     setEmailTarget(item);
     setEmailForm({
       sender: 'hr@molim.team',
+      templateType,
+      referenceCode: generatedCode,
       subject,
       message,
       nextStatus,
@@ -338,6 +347,9 @@ export default function ApplicationsTab({
   const handleSendEmail = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!emailTarget) return;
+    const trackOrDept = isAmbassador(emailTarget)
+      ? emailTarget.representation_track
+      : emailTarget.department;
     setSendingEmail(true);
     try {
       await masterFetch('/api/master-admin/inbox', token, {
@@ -345,6 +357,10 @@ export default function ApplicationsTab({
         targetType: isAmb ? 'ambassador' : 'volunteer',
         id: emailTarget.id,
         to: emailTarget.email,
+        fullName: emailTarget.full_name.trim(),
+        department: trackOrDept,
+        templateType: emailForm.templateType,
+        referenceCode: emailForm.referenceCode.trim(),
         sender: emailForm.sender,
         subject: emailForm.subject,
         message: emailForm.message,
@@ -792,6 +808,16 @@ export default function ApplicationsTab({
                   </div>
 
                   <div className="p-3 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-100 dark:border-white/5">
+                    <span className="text-[11px] font-bold text-slate-400 block mb-0.5">
+                      {isAmbassador(item) ? 'مسار السفارة المختار' : 'القسم المختار'}
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-xs font-bold text-[#1a3a6e] dark:text-white">
+                      <Layers className="w-3 h-3 text-[#ff4500] shrink-0" />
+                      {trackOrDept}
+                    </span>
+                  </div>
+
+                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-100 dark:border-white/5">
                     <span className="text-[11px] font-bold text-slate-400 block mb-0.5">التفرغ الأسبوعي</span>
                     <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-800 dark:text-slate-100">
                       <Clock className="w-3 h-3 text-slate-400 shrink-0" />
@@ -825,17 +851,17 @@ export default function ApplicationsTab({
                   </div>
                 )}
 
-                {/* Skills */}
+                {/* Skills (Separate from Department) */}
                 {Array.isArray(item.skills) && item.skills.length > 0 && (
-                  <div>
-                    <span className="text-xs font-bold text-slate-500 dark:text-slate-400 block mb-1.5">
-                      المهارات المختارة
+                  <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-100 dark:border-white/5">
+                    <span className="text-xs font-black text-[#1a3a6e] dark:text-white block mb-2">
+                      المهارات الشخصية والتقنية (منفصلة عن القسم)
                     </span>
                     <div className="flex flex-wrap gap-1.5">
                       {item.skills.map((sk) => (
                         <span
                           key={sk}
-                          className="px-2.5 py-1 rounded-lg bg-[#1a3a6e]/5 dark:bg-white/10 border border-[#1a3a6e]/15 dark:border-white/10 text-xs font-semibold text-[#1a3a6e] dark:text-slate-200"
+                          className="px-2.5 py-1 rounded-lg bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 text-xs font-semibold text-slate-700 dark:text-slate-200"
                         >
                           {sk}
                         </span>
@@ -1000,16 +1026,30 @@ export default function ApplicationsTab({
         );
       })()}
 
-      {/* Email Modal */}
+      {/* Email Modal (Scrollable) */}
       {emailTarget && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-xl rounded-2xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 shadow-2xl overflow-hidden">
-            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-white/10">
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-[#ff4500]" />
-                <h3 className="font-bold text-sm sm:text-base">
-                  إرسال بريد إلكتروني إلى {emailTarget.full_name}
-                </h3>
+        <div
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setEmailTarget(null)}
+        >
+          <div
+            className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sticky top-0 z-10 flex items-center justify-between px-5 py-4 bg-white/95 dark:bg-[#0f172a]/95 backdrop-blur-sm border-b border-slate-100 dark:border-white/10">
+              <div>
+                <div className="flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-[#ff4500]" />
+                  <h3 className="font-bold text-sm sm:text-base">
+                    إرسال إيميل إلى {emailTarget.full_name}
+                  </h3>
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  {isAmbassador(emailTarget) ? 'المسار: ' : 'القسم: '}
+                  <span className="font-bold text-[#1a3a6e] dark:text-slate-200">
+                    {isAmbassador(emailTarget) ? emailTarget.representation_track : emailTarget.department}
+                  </span>
+                </p>
               </div>
               <button
                 type="button"
@@ -1027,10 +1067,14 @@ export default function ApplicationsTab({
                 <button
                   type="button"
                   onClick={() => applyTemplate('accept')}
-                  className="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-xs font-bold"
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold ${
+                    emailForm.templateType === 'stage2'
+                      ? 'bg-emerald-600 text-white'
+                      : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                  }`}
                 >
                   <Award className="w-3 h-3 inline ml-1" />
-                  رسالة قبول
+                  تأهيل المرحلة الثانية (القالب الرسمي)
                 </button>
                 <button
                   type="button"
@@ -1047,6 +1091,27 @@ export default function ApplicationsTab({
                   اعتذار لطيف
                 </button>
               </div>
+
+              {emailForm.templateType === 'stage2' && (
+                <div className="p-3 rounded-xl bg-orange-50/70 dark:bg-orange-950/20 border border-orange-200 dark:border-orange-800/40 grid sm:grid-cols-2 gap-3 items-center">
+                  <div>
+                    <label className="block text-xs font-bold text-[#1a3a6e] dark:text-white mb-1">
+                      رقم التعريف الخاص (5 أرقام)
+                    </label>
+                    <input
+                      type="text"
+                      value={emailForm.referenceCode}
+                      onChange={(e) => setEmailForm((p) => ({ ...p, referenceCode: e.target.value }))}
+                      className="w-full px-3 py-2 rounded-xl border border-orange-200 dark:border-white/10 bg-white dark:bg-[#0f172a] font-mono text-sm font-bold text-[#ff4500]"
+                      dir="ltr"
+                      required
+                    />
+                  </div>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                    سيُرسل القالب الرسمي لـ مُلِم متضمناً الاسم الكامل ({emailTarget.full_name}) ورقم التعريف ورابط @Molim_Admin.
+                  </p>
+                </div>
+              )}
 
               <div className="grid sm:grid-cols-2 gap-3">
                 <div>
@@ -1088,7 +1153,7 @@ export default function ApplicationsTab({
               <div>
                 <label className="block text-xs font-semibold mb-1">نص الرسالة</label>
                 <textarea
-                  rows={6}
+                  rows={5}
                   value={emailForm.message}
                   onChange={(e) => setEmailForm((p) => ({ ...p, message: e.target.value }))}
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-sm leading-relaxed"
@@ -1111,7 +1176,7 @@ export default function ApplicationsTab({
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2">
+              <div className="flex items-center justify-end gap-2 pt-2 pb-1">
                 <button
                   type="button"
                   onClick={() => setEmailTarget(null)}

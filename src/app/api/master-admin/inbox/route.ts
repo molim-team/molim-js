@@ -432,6 +432,10 @@ export async function POST(req: NextRequest) {
     const to = String(body.to || '').trim();
     const subject = String(body.subject || '').trim();
     const message = String(body.message || '').trim();
+    const fullName = String(body.fullName || '').trim();
+    const department = String(body.department || '').trim();
+    const templateType = String(body.templateType || 'standard');
+    const referenceCode = String(body.referenceCode || '').trim();
     const senderEmail = body.sender === 'info@molim.team' ? 'info@molim.team' : 'hr@molim.team';
     const fromLabel =
       senderEmail === 'hr@molim.team' ? 'الموارد البشرية - مُلِم <hr@molim.team>' : 'فريق مُلِم <info@molim.team>';
@@ -444,7 +448,89 @@ export async function POST(req: NextRequest) {
       s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     const htmlMessage = esc(message).replace(/\n/g, '<br />');
 
-    const html = `
+    const html =
+      templateType === 'stage2'
+        ? `
+      <div dir="rtl" style="font-family: 'Segoe UI', Tahoma, Arial, sans-serif; background:#f8fafc; padding:24px; color:#0f172a;">
+        <div style="max-width:600px; margin:0 auto; background:#ffffff; border-radius:16px; overflow:hidden; border:1px solid #e2e8f0;">
+          <div style="padding:22px 24px 16px; text-align:center; border-bottom:1px solid #e2e8f0; background:#ffffff;">
+            <div style="font-size:24px; font-weight:900; color:#ff4500; letter-spacing:0.5px;">مُلِم</div>
+            <div style="font-size:12px; font-weight:800; color:#ff4500; letter-spacing:2px;">MOLIM</div>
+          </div>
+
+          <div style="padding:28px 24px; text-align:center;">
+            <div style="font-size:28px; font-weight:900; color:#ff4500; margin-bottom:6px;">تهانينا!</div>
+            <div style="font-size:18px; font-weight:800; color:#1a3a6e; margin-bottom:20px;">تم تأهيلك للمرحلة الثانية</div>
+
+            ${fullName ? `<div style="font-size:16px; font-weight:800; color:#0f172a; margin-bottom:14px;">عزيزي/عزيزتي ${esc(fullName)}،</div>` : ''}
+            ${department ? `<div style="display:inline-block; margin-bottom:16px; padding:4px 12px; border-radius:999px; background:#eff6ff; color:#1a3a6e; font-size:12px; font-weight:700;">${targetType === 'ambassador' ? 'المسار' : 'القسم'}: ${esc(department)}</div>` : ''}
+
+            <div style="font-size:15px; line-height:1.85; color:#334155; text-align:center; margin-bottom:24px;">
+              ${htmlMessage}
+            </div>
+
+            <div style="text-align:right; background:#fff7f5; border:1px solid #fed7cc; border-right:4px solid #ff4500; border-radius:14px; padding:20px; margin-bottom:18px;">
+              <div style="font-size:16px; font-weight:800; color:#1a3a6e; margin-bottom:8px;">الخطوة التالية</div>
+              <div style="font-size:13px; color:#475569; line-height:1.7; margin-bottom:14px;">
+                للمواصلة، يُرجى الانتقال إلى حساب مُلِم الرسمي على تيليجرام واتباع الخطوات التالية:
+              </div>
+
+              <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:12px 14px; margin-bottom:10px;">
+                <span style="display:inline-block; width:24px; height:24px; line-height:24px; text-align:center; border-radius:6px; background:#fff1ed; color:#ff4500; font-weight:800; font-size:13px; margin-left:10px;">1</span>
+                <span style="font-size:13px; font-weight:700; color:#0f172a;">رقم تعريفك الخاص هو: </span>
+                <span style="display:inline-block; margin-right:6px; padding:3px 10px; border:1px dashed #ff4500; border-radius:6px; color:#ff4500; font-family:monospace; font-size:15px; font-weight:800;">${esc(referenceCode || '00000')}</span>
+              </div>
+
+              <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:12px 14px; margin-bottom:10px;">
+                <span style="display:inline-block; width:24px; height:24px; line-height:24px; text-align:center; border-radius:6px; background:#fff1ed; color:#ff4500; font-weight:800; font-size:13px; margin-left:10px;">2</span>
+                <span style="font-size:13px; color:#1e293b; font-weight:600;">اكتب في رسالة واحدة اسمك الثلاثي مقروناً برقم تعريفك الخاص.</span>
+              </div>
+
+              <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:12px 14px; margin-bottom:16px;">
+                <span style="display:inline-block; width:24px; height:24px; line-height:24px; text-align:center; border-radius:6px; background:#fff1ed; color:#ff4500; font-weight:800; font-size:13px; margin-left:10px;">3</span>
+                <span style="font-size:13px; color:#1e293b; font-weight:600;">أرسل الرسالة لحساب مُلِم عبر الزر أدناه أو من خلال المعرّف المباشر.</span>
+              </div>
+
+              <div style="text-align:center; margin-top:14px;">
+                <a href="https://t.me/Molim_Admin" style="display:inline-block; background:#ff4500; color:#ffffff; text-decoration:none; padding:12px 28px; border-radius:10px; font-size:14px; font-weight:800;">
+                  الانتقال إلى حساب مُلِم على تيليجرام
+                </a>
+                <div style="margin-top:10px; font-size:12px; color:#64748b;" dir="ltr">
+                  <a href="https://t.me/Molim_Admin" style="color:#1a3a6e;">https://t.me/Molim_Admin</a><br />
+                  @Molim_Admin
+                </div>
+              </div>
+            </div>
+
+            <div style="text-align:right; background:#f8fafc; border:1px solid #e2e8f0; border-right:4px solid #1a3a6e; border-radius:12px; padding:16px; margin-bottom:20px;">
+              <div style="font-size:14px; font-weight:800; color:#1a3a6e; margin-bottom:6px;">ملاحظة هامة:</div>
+              <div style="font-size:12.5px; color:#475569; line-height:1.8;">
+                يرجى العلم بأن هذا الإشعار لا يعني القبول النهائي، وإنما يمثل تأهيلاً أولياً للانتقال إلى المرحلة التالية. كما يُرجى التأكد من إدخال اسمك المطابق لما تم تقديمه في الطلب، مع رقمك الخاص الموضح أعلاه، لتسهيل التحقق السريع من بياناتك واعتمادها.
+              </div>
+            </div>
+
+            <div style="font-size:14px; font-weight:700; color:#1e293b; margin-bottom:18px;">
+              نتمنى لك دوام التوفيق والنجاح في المرحلة القادمة!
+            </div>
+
+            <div style="border-top:1px dashed #cbd5e1; padding-top:16px; text-align:right; font-size:13px; color:#475569;">
+              مع خالص التقدير والامتنان،<br />
+              <strong style="color:#0f172a;">قسم الموارد البشرية</strong><br />
+              <span dir="ltr">hr@molim.team</span><br />
+              <strong style="color:#ff4500;">Molim Team | فريق مُلِم</strong>
+            </div>
+          </div>
+
+          <div style="padding:18px 24px; background:#eff6ff; font-size:12px; color:#475569; text-align:center;">
+            <div style="font-weight:800; color:#1a3a6e; font-size:14px; margin-bottom:4px;">Molim Team | مُلِم</div>
+            <div style="margin-bottom:8px;">نؤمن بأن المعرفة تصنع الفرص</div>
+            <div><a href="mailto:hr@molim.team" style="color:#ff4500; text-decoration:none;">hr@molim.team</a> | <a href="https://molim.team" style="color:#ff4500; text-decoration:none;">molim.team</a></div>
+            <div style="margin-top:6px; font-size:11px; color:#64748b;">© مُلِم - جميع الحقوق محفوظة</div>
+          </div>
+        </div>
+      </div>
+    `
+        : `
       <div dir="rtl" style="font-family: 'Segoe UI', Tahoma, Arial, sans-serif; background:#f8fafc; padding:24px; color:#0f172a;">
         <div style="max-width:600px; margin:0 auto; background:#ffffff; border-radius:16px; overflow:hidden; border:1px solid #e2e8f0;">
           <div style="background:linear-gradient(135deg,#1a3a6e,#0f2347); padding:20px 24px; color:#ffffff;">
@@ -475,10 +561,14 @@ export async function POST(req: NextRequest) {
     }
 
     const id = String(body.id || '');
-    const nextStatus = typeof body.nextStatus === 'string' && body.nextStatus ? body.nextStatus : undefined;
-    if (id && nextStatus) {
+    const rawNextStatus = typeof body.nextStatus === 'string' && body.nextStatus ? body.nextStatus : undefined;
+    if (id && rawNextStatus) {
       const table = targetType === 'ambassador' ? 'ambassador_applications' : 'volunteer_applications';
-      await sb.from(table).update({ status: nextStatus }).eq('id', id);
+      const mappedStatus = table === 'volunteer_applications' && rawNextStatus === 'pending' ? 'new' : rawNextStatus;
+      const upd = await sb.from(table).update({ status: mappedStatus }).eq('id', id);
+      if (upd.error && upd.error.code === '23514' && table === 'volunteer_applications') {
+        await sb.from(table).update({ status: 'new' }).eq('id', id);
+      }
     }
 
     return NextResponse.json({ ok: true });
