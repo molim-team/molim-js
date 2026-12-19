@@ -514,7 +514,7 @@ export async function POST(req: NextRequest) {
       <div dir="rtl" style="font-family: 'Segoe UI', Tahoma, Arial, sans-serif; background:#f8fafc; padding:24px; color:#0f172a;">
         <div style="max-width:600px; margin:0 auto; background:#ffffff; border-radius:16px; overflow:hidden; border:1px solid #e2e8f0;">
           <div style="padding:24px 24px 20px; text-align:center; background:linear-gradient(135deg,#1a3a6e,#0f2347);">
-            <img src="https://molim.team/logo-mark-white.png" alt="مُلِم | MOLIM" style="display:block; margin:0 auto 8px; height:54px; width:auto;" />
+            <img src="https://www.molim.team/images/logo-mark-white.png" alt="مُلِم | MOLIM" style="display:block; margin:0 auto 8px; height:54px; width:auto;" />
             <div style="font-size:13px; font-weight:800; color:#ffffff; letter-spacing:1.5px; opacity:0.92;">MOLIM • مُلِم</div>
           </div>
 
@@ -594,7 +594,7 @@ export async function POST(req: NextRequest) {
       <div dir="rtl" style="font-family: 'Segoe UI', Tahoma, Arial, sans-serif; background:#f8fafc; padding:24px; color:#0f172a;">
         <div style="max-width:600px; margin:0 auto; background:#ffffff; border-radius:16px; overflow:hidden; border:1px solid #e2e8f0;">
           <div style="background:linear-gradient(135deg,#1a3a6e,#0f2347); padding:22px 24px; color:#ffffff; text-align:center;">
-            <img src="https://molim.team/logo-mark-white.png" alt="مُلِم | MOLIM" style="display:block; margin:0 auto 8px; height:48px; width:auto;" />
+            <img src="https://www.molim.team/images/logo-mark-white.png" alt="مُلِم | MOLIM" style="display:block; margin:0 auto 8px; height:48px; width:auto;" />
             <div style="font-size:18px; font-weight:800;">منصة مُلِم للمنح الدراسية</div>
             <div style="font-size:12px; opacity:0.85; margin-top:4px;">${esc(subject)}</div>
           </div>
