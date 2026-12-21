@@ -312,7 +312,7 @@ function searchFaqs(query, limit = 3) {
 const GUIDE_CORE_TOPICS = {
   'turkish-scholarship-letters-guide.pdf': ['خطاب', 'خطابات', 'نيه', 'حافز', 'دافع', 'رساله', 'recommendation'],
   'turkish-scholarship-guide.pdf': ['تركيا', 'التركيه', 'تركي', 'تومر', 'ytb', 'burslari'],
-  'cv-guide.pdf': ['سيره', 'ذاتيه', 'cv', 'resume', 'ats', 'يوروباس', 'europass'],
+  'cv-guide.pdf': ['سيره', 'ذاتيه', 'cv', 'resume', 'ats', 'يوروباس', 'europass', 'شهادات', 'الشهادات', 'دورات', 'الدورات', 'منصات', 'كورسيرا', 'ادراك'],
   'ielts-guide.pdf': ['ايلتس', 'ielts', 'باند'],
   'toefl-guide.pdf': ['توفل', 'توفيل', 'تيفل', 'toefl', 'ibt'],
   'sat-guide.pdf': ['سات', 'sat'],
