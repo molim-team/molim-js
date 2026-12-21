@@ -3,6 +3,7 @@ import { join } from 'path';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { FAQ_ITEMS } from '../app/faq/faqData';
 import knowledgeChunks from '../data/llamamKnowledge.json';
+import playbookKnowledge from '../data/scholarshipsPlaybookKnowledge.json';
 import staticChannelPosts from '../data/telegramChannelKnowledge.json';
 import { OFFICIAL_EMAILS } from '../data/officialEmails';
 import { getSupabase } from './supabase';
@@ -324,11 +325,42 @@ const GUIDE_CORE_TOPICS = {
   'scholarship-application-guide.pdf': ['تقديم', 'خطوات', 'ملف', 'اخطاء', 'ترجمه', 'تصديق'],
 };
 
+// ─── Hybrid Character N-gram Semantic Helper ─────────────────────────────────
+function buildCharTrigrams(normStr) {
+  const clean = (normStr || '').replace(/\s+/g, ' ').trim();
+  const map = new Map();
+  if (clean.length < 3) return map;
+  for (let i = 0; i <= clean.length - 3; i++) {
+    const tri = clean.slice(i, i + 3);
+    map.set(tri, (map.get(tri) || 0) + 1);
+  }
+  return map;
+}
+
+function trigramNorm(triMap) {
+  let sum = 0;
+  for (const v of triMap.values()) sum += v * v;
+  return Math.sqrt(sum) || 1;
+}
+
+function trigramCosine(qMap, qNorm, dMap, dNorm) {
+  if (qMap.size === 0 || dMap.size === 0) return 0;
+  let dot = 0;
+  for (const [k, v] of qMap.entries()) {
+    const dv = dMap.get(k);
+    if (dv) dot += v * dv;
+  }
+  return dot / (qNorm * dNorm);
+}
+
 let indexedKnowledge = null;
 
 function getIndexedKnowledge() {
   if (indexedKnowledge) return indexedKnowledge;
-  const chunks = Array.isArray(knowledgeChunks) ? knowledgeChunks : [];
+  const chunks = [
+    ...(Array.isArray(knowledgeChunks) ? knowledgeChunks : []),
+    ...(Array.isArray(playbookKnowledge) ? playbookKnowledge : []),
+  ];
   const docFreq = new Map();
   const docs = [];
 
@@ -340,6 +372,7 @@ function getIndexedKnowledge() {
     for (const w of wordSet) {
       docFreq.set(w, (docFreq.get(w) || 0) + 1);
     }
+    const triMap = buildCharTrigrams(`${normTitle} ${normText}`);
     docs.push({
       chunk,
       source: chunk.source,
@@ -347,7 +380,11 @@ function getIndexedKnowledge() {
       normTitle,
       normText,
       wordSet,
-      isCoverOrToc: (Number(chunk.page) || 0) <= 2 || (chunk.text || '').trim().length < 200,
+      triMap,
+      triNorm: trigramNorm(triMap),
+      isCoverOrToc:
+        chunk.source !== 'scholarships-playbook' &&
+        ((Number(chunk.page) || 0) <= 2 || (chunk.text || '').trim().length < 200),
     });
   }
 
@@ -372,6 +409,10 @@ function searchGuidesKnowledge(query, limit = 7, maxChars = 1350) {
 
   const { docs, idfMap, bySourcePage } = getIndexedKnowledge();
   if (docs.length === 0) return '';
+
+  const qNormText = normalizeArabic(query);
+  const qTriMap = buildCharTrigrams(qNormText);
+  const qTriNorm = trigramNorm(qTriMap);
 
   const allQueryTerms = new Set([...kwObj.baseTokens, ...kwObj.expandedTokens]);
   const asksForOverview = ['مقدمه', 'فهرس', 'محتويات', 'نبذه', 'تعريف'].some((w) =>
@@ -422,6 +463,12 @@ function searchGuidesKnowledge(query, limit = 7, maxChars = 1350) {
         if (doc.normTitle.includes(bg)) score += 6;
       }
 
+      // Hybrid semantic signal: character 3-gram cosine similarity for Arabic morphology & dialects
+      const charSim = trigramCosine(qTriMap, qTriNorm, doc.triMap, doc.triNorm);
+      if (charSim >= 0.08) {
+        score += charSim * 22;
+      }
+
       if (score <= 0) return { doc, score: 0 };
 
       // Matched guide intent boost (especially on substantive content pages)
@@ -456,6 +503,17 @@ function searchGuidesKnowledge(query, limit = 7, maxChars = 1350) {
     selectedKeys.add(`${nextDoc.source}:${nextDoc.page}`);
   }
 
+  // Ensure top matching comprehensive playbook Q&A chunks are represented alongside PDF guides
+  const topPlaybook = scored.filter((item) => item.doc.source === 'scholarships-playbook').slice(0, 2);
+  for (const item of topPlaybook) {
+    if (selected.length >= limit) break;
+    const key = `${item.doc.source}:${item.doc.page}`;
+    if (!selectedKeys.has(key)) {
+      selected.push(item.doc);
+      selectedKeys.add(key);
+    }
+  }
+
   for (const item of scored) {
     if (selected.length >= limit) break;
     const key = `${item.doc.source}:${item.doc.page}`;
@@ -481,8 +539,8 @@ export async function buildLlamamSystemPrompt(userQueryText, { forTelegram = fal
   const faqContext = searchFaqs(userQueryText, 4);
   const guidesContext = searchGuidesKnowledge(
     userQueryText,
-    forTelegram ? 6 : 7,
-    forTelegram ? 1150 : 1350
+    forTelegram ? 7 : 8,
+    forTelegram ? 1200 : 1400
   );
   const channelPostsContext = await searchChannelPosts(userQueryText, 5, 900);
 
