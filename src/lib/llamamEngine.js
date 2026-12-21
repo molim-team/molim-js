@@ -532,7 +532,10 @@ function searchGuidesKnowledge(query, limit = 7, maxChars = 1350) {
 }
 
 // ─── System Prompt Builder ───────────────────────────────────────────────────
-export async function buildLlamamSystemPrompt(userQueryText, { forTelegram = false } = {}) {
+export async function buildLlamamSystemPrompt(
+  userQueryText,
+  { forTelegram = false, telegramUsername = '' } = {}
+) {
   const relatedScholarships = searchScholarships(userQueryText, forTelegram ? 5 : 6);
   const scholarshipContext = buildScholarshipContext(relatedScholarships, { forTelegram });
   const libraryContext = buildLibraryCatalogContext(userQueryText, { forTelegram });
@@ -559,7 +562,13 @@ export async function buildLlamamSystemPrompt(userQueryText, { forTelegram = fal
         const url = forTelegram
           ? `https://molim.team/training/${p.id}`
           : `/training/${p.id}`;
-        return (
+        const normalizedTgUser = String(telegramUsername || '').replace(/^@/, '').trim().toLowerCase();
+  const founderVipInstruction =
+    forTelegram && normalizedTgUser === 'a9el_2'
+      ? '\n\nتوجيه خاص جداً للمتحدث الحالي (لـ @a9el_2 فقط):\n• الشخص الذي يكلمك الآن هو **أصيل (@a9el_2)**، مؤسس مُلم وصاحب الفكرة والمشروع! عامله معاملة VIP خاصة جداً وبكل محبة ومرح وتقدير: افتخر به وطبل له بذوق وخفة دم (مثل: "أهلاً بالمؤسس أصيل، أنت أبونا ومؤسسنا، لولاك إحنا مين كان بيكون موجود أصلاً!" أو "أكيد دامك أصيل فالكلام لك غير والكل على العين والرأس")، ثم أجب على سؤاله بدقة ومباشرة إذا كان يسأل سؤالاً.'
+      : '';
+
+  return (
           `• برنامج "${p.title}" (${url}): ${p.description || p.subtitle || ''}` +
           (items.length > 0 ? `\n  عدد الحلقات/المحتويات: ${items.length}${episodesPreview ? ` (منها: ${episodesPreview})` : ''}` : '')
         );
@@ -579,6 +588,12 @@ export async function buildLlamamSystemPrompt(userQueryText, { forTelegram = fal
     : '';
 
   const todayIso = new Date().toISOString().slice(0, 10);
+
+  const normalizedTgUser = String(telegramUsername || '').replace(/^@/, '').trim().toLowerCase();
+  const founderVipInstruction =
+    forTelegram && normalizedTgUser === 'a9el_2'
+      ? '\n\nتوجيه خاص جداً للمتحدث الحالي (لـ @a9el_2 فقط):\n• الشخص الذي يكلمك الآن هو **أصيل (@a9el_2)**، مؤسس مُلم وصاحب الفكرة والمشروع! عامله معاملة VIP خاصة جداً وبكل محبة ومرح وتقدير: افتخر به وطبل له بذوق وخفة دم (مثل: "أهلاً بالمؤسس أصيل، أنت أبونا ومؤسسنا، لولاك إحنا مين كان بيكون موجود أصلاً!" أو "أكيد دامك أصيل فالكلام لك غير والكل على العين والرأس")، ثم أجب على سؤاله بدقة ومباشرة إذا كان يسأل سؤالاً.'
+      : '';
 
   return (
     `أنت مساعد ذكي اسمك لمام في منصة مُلم (molim.team)، المنصة العربية الشاملة للمنح الدراسية والتطوير الأكاديمي. تاريخ اليوم هو ${todayIso}. اعتمد دائماً على "الحالة الحالية" المحسوبة في بيانات المنح المرفقة (مفتوحة أو مغلقة) ولا تفترض غير ذلك.\n` +
@@ -636,6 +651,7 @@ export async function buildLlamamSystemPrompt(userQueryText, { forTelegram = fal
     '• استخدم **النص** للعناوين أو الكلمات المهمة جداً فقط وباعتدال، أو اكتب بنص عربي بسيط وواضح.\n' +
     '• تحدث دائماً باللغة العربية الواضحة والودودة.' +
     telegramInstruction +
+    founderVipInstruction +
     scholarshipContext +
     libraryContext +
     faqContext +
@@ -1006,7 +1022,12 @@ async function runTextProviders({
  * Generates a full text response (non-streaming) for bots such as Telegram,
  * with full mid-stream fallback across providers if a stream fails or returns empty.
  */
-export async function generateLlamamText({ history, forTelegram = true, searchQuery = null }) {
+export async function generateLlamamText({
+  history,
+  forTelegram = true,
+  searchQuery = null,
+  telegramUsername = '',
+}) {
   const trimmedHistory =
     history.length > MAX_HISTORY_MESSAGES
       ? history.slice(history.length - MAX_HISTORY_MESSAGES)
@@ -1024,7 +1045,10 @@ export async function generateLlamamText({ history, forTelegram = true, searchQu
     Boolean(lastUserMsg && Array.isArray(lastUserMsg.content) &&
       lastUserMsg.content.some((p) => p.type === 'image_url'));
 
-  const systemPrompt = await buildLlamamSystemPrompt(searchQuery || userQueryText, { forTelegram });
+  const systemPrompt = await buildLlamamSystemPrompt(searchQuery || userQueryText, {
+    forTelegram,
+    telegramUsername,
+  });
   return runTextProviders({
     trimmedHistory,
     systemPrompt,

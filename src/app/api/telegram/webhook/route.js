@@ -954,6 +954,7 @@ export async function POST(req) {
       history,
       forTelegram: true,
       searchQuery: ragQuery,
+      telegramUsername: message.from?.username || '',
     });
     const finalReply =
       aiReply || 'عذراً، لم أتمكن من توليد إجابة مناسبة الآن. حاول إعادة صياغة سؤالك.';
