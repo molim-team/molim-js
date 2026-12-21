@@ -65,7 +65,15 @@
           "url": ""
         }
       ],
-      "partnerships": [],
+      "partnerships": [
+        {
+          "id": "partnerships-1797861651839",
+          "name": "الاتحاد العام للطلاب اليمنيين في المجر",
+          "role": "",
+          "image": "/uploads/training/1797861681822-WhatsApp-Image-2026-12-21-at-4-59-46-PM.jpeg",
+          "url": "https://guysh.org"
+        }
+      ],
       "participants": [
         {
           "id": "contrib-1797849980059",
