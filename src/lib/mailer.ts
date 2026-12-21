@@ -1,8 +1,7 @@
-import fs from 'fs';
-import path from 'path';
 import { Resend } from 'resend';
 // @ts-ignore — nodemailer has no @types/nodemailer installed in devDependencies
 import nodemailer from 'nodemailer';
+import { LOGO_WHITE_BASE64 } from './logoAsset';
 
 export interface EmailPayload {
   from: string;
@@ -27,18 +26,8 @@ export interface BatchResult {
 
 const GMAIL_USER = process.env.EMAIL_USER || 'molim.team@gmail.com';
 const LOGO_URL_RE = /https?:\/\/(?:www\.)?molim\.team\/images\/logo-mark-white\.png/gi;
-
-let cachedLogoBuffer: Buffer | null | undefined;
-function getLogoBuffer(): Buffer | null {
-  if (cachedLogoBuffer !== undefined) return cachedLogoBuffer;
-  try {
-    const logoPath = path.join(process.cwd(), 'public', 'images', 'logo-mark-white.png');
-    cachedLogoBuffer = fs.readFileSync(logoPath);
-  } catch {
-    cachedLogoBuffer = null;
-  }
-  return cachedLogoBuffer;
-}
+const LOGO_CID = 'molim-logo@molim.team';
+const LOGO_BUFFER = Buffer.from(LOGO_WHITE_BASE64, 'base64');
 
 function extractDisplayNameAndEmail(fromHeader: string): { name: string; email: string } {
   const match = fromHeader.match(/^(.*?)\s*<([^>]+)>$/);
@@ -86,20 +75,25 @@ async function sendViaSmtp(
   const replyTo = payload.replyTo || originalFromEmail;
 
   try {
-    let html = payload.html;
-    const attachments: Array<{ filename: string; content: Buffer; cid: string }> = [];
+    const nextHtml = payload.html.replace(LOGO_URL_RE, `cid:${LOGO_CID}`);
+    const attachments: Array<{
+      filename: string;
+      content: Buffer;
+      cid: string;
+      contentType: string;
+      contentDisposition: 'inline';
+    }> = [];
 
-    if (LOGO_URL_RE.test(html)) {
-      const logoBuf = getLogoBuffer();
-      if (logoBuf) {
-        html = html.replace(LOGO_URL_RE, 'cid:molim-logo');
-        attachments.push({
-          filename: 'logo-mark-white.png',
-          content: logoBuf,
-          cid: 'molim-logo',
-        });
-      }
+    if (nextHtml !== payload.html) {
+      attachments.push({
+        filename: 'logo-mark-white.png',
+        content: LOGO_BUFFER,
+        cid: LOGO_CID,
+        contentType: 'image/png',
+        contentDisposition: 'inline',
+      });
     }
+    const html = nextHtml;
 
     await transporter.sendMail({
       from: smtpFrom,
