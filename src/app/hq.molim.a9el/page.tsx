@@ -31,7 +31,7 @@ import TrainingTab, { TrainingData } from './components/TrainingTab';
 import PartnershipsTab, { PartnershipRequest } from './components/PartnershipsTab';
 import ApplicationsTab, { AmbassadorRecord, VolunteerRecord } from './components/ApplicationsTab';
 import InboxTab, { ContributeItem } from './components/InboxTab';
-import BroadcastsTab from './components/BroadcastsTab';
+import BroadcastsTab, { BroadcastPrefill } from './components/BroadcastsTab';
 import CertificatesTab, { CertRecord } from './components/CertificatesTab';
 import AccessTab from './components/AccessTab';
 
@@ -113,6 +113,7 @@ export default function MasterHQPage() {
   // Prefills from Inbox conversions
   const [guidePrefill, setGuidePrefill] = useState<Partial<LibraryGuide> | null>(null);
   const [majorPrefill, setMajorPrefill] = useState<{ id?: string; name?: string; overview?: string } | null>(null);
+  const [broadcastPrefill, setBroadcastPrefill] = useState<BroadcastPrefill | null>(null);
 
   const showToast = useCallback((msg: string, type: 'success' | 'error' = 'success') => {
     setToast({ msg, type });
@@ -173,7 +174,7 @@ export default function MasterHQPage() {
           );
         }
 
-        if (has('training')) {
+        if (has('training') || has('broadcasts')) {
           jobs.push(
             masterFetch('/api/master-admin/github', activeToken, {
               action: 'fetch',
@@ -760,6 +761,18 @@ export default function MasterHQPage() {
                 .then((r) => setContributions(r.items || []))
                 .catch(() => {})
             }
+            onEmailRegistrations={
+              canView('broadcasts')
+                ? (programId) => {
+                    setBroadcastPrefill({
+                      audience: 'training_program',
+                      programId: programId || 'all',
+                      templateId: 'training',
+                    });
+                    navigateTab('broadcasts');
+                  }
+                : undefined
+            }
             onUpdated={(data, newSha) => setTraining({ data, sha: newSha })}
             onNotify={showToast}
           />
@@ -855,6 +868,12 @@ export default function MasterHQPage() {
             token={token}
             permissions={user.permissions}
             defaultTestEmail={user.email}
+            trainingPrograms={(training.data.programs || []).map((p) => ({
+              id: p.id,
+              title: p.title,
+            }))}
+            prefill={broadcastPrefill}
+            onClearPrefill={() => setBroadcastPrefill(null)}
             onNotify={showToast}
           />
         )}

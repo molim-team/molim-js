@@ -1,4 +1,4 @@
-export type BroadcastTemplateId = 'announcement' | 'urgent' | 'official' | 'custom';
+export type BroadcastTemplateId = 'announcement' | 'urgent' | 'official' | 'training' | 'custom';
 
 export interface BroadcastTemplateInput {
   templateId: BroadcastTemplateId;
@@ -78,6 +78,14 @@ export function buildBroadcastEmailHTML(input: BroadcastTemplateInput): string {
       accent: '#1a3a6e',
       badge: 'تحديث رسمي',
       sub: 'رسالة من فريق مُلم',
+    },
+    training: {
+      headerBg: 'linear-gradient(135deg,#0f2447 0%,#1a3a6e 55%,#0ea5e9 100%)',
+      headerFallback: '#1a3a6e',
+      buttonBg: 'linear-gradient(135deg,#ff4500 0%,#ff7a33 100%)',
+      accent: '#ff4500',
+      badge: 'برنامج تدريبي من مُلم',
+      sub: 'تطوير المهارات والانطلاق نحو المنح',
     },
   };
 

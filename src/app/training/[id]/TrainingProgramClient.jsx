@@ -204,7 +204,7 @@ function CircleCreditsStrip({
         >
           <div className="min-w-full w-max flex items-start justify-center gap-6 sm:gap-8 px-1">
             {items.map((entry, idx) => {
-              const href = normalizeExternalUrl(entry.url);
+              const href = entry.showUrl === false ? '' : normalizeExternalUrl(entry.url);
               const hasUrl = Boolean(href);
               const WrapperTag = hasUrl ? 'a' : 'div';
               const wrapperProps = hasUrl

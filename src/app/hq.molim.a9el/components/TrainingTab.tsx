@@ -13,6 +13,7 @@ import {
   ImageIcon,
   KeyRound,
   Link2,
+  Mail,
   Plus,
   Radio,
   RefreshCw,
@@ -82,6 +83,7 @@ export interface TrainingCreditItem {
   role?: string;
   image?: string;
   url?: string;
+  showUrl?: boolean;
 }
 
 export interface TrainingProgram {
@@ -136,6 +138,7 @@ interface TrainingTabProps {
   sha: string;
   contributorRequests?: ContributeItem[];
   onRefreshContributors?: () => void;
+  onEmailRegistrations?: (programId: string) => void;
   onUpdated: (data: TrainingData, newSha: string) => void;
   onNotify: (msg: string, type?: 'success' | 'error') => void;
 }
@@ -181,6 +184,7 @@ export default function TrainingTab({
   sha,
   contributorRequests = [],
   onRefreshContributors,
+  onEmailRegistrations,
   onUpdated,
   onNotify,
 }: TrainingTabProps) {
@@ -200,6 +204,7 @@ export default function TrainingTab({
   const [saving, setSaving] = useState(false);
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
   const [selectedProgramMap, setSelectedProgramMap] = useState<Record<string, string>>({});
+  const [showLinkMap, setShowLinkMap] = useState<Record<string, boolean>>({});
   const [registrations, setRegistrations] = useState<TrainingRegistrationRecord[]>([]);
   const [attendanceRecords, setAttendanceRecords] = useState<TrainingAttendanceRecord[]>([]);
   const [regFilterProgram, setRegFilterProgram] = useState('all');
@@ -322,12 +327,14 @@ export default function TrainingTab({
     }
 
     const logoMatch = reqItem.details?.match(/صورة الشعار:\s*(\/uploads\/\S+|https?:\/\/\S+)/);
+    const shouldShowLink = showLinkMap[reqItem.id] ?? true;
     const newContributor: TrainingCreditItem = {
       id: `contrib-${Date.now()}`,
       name: (reqItem.name || 'مساهم').trim(),
       role: 'مساهم في النشر',
       image: logoMatch?.[1] || '',
       url: (reqItem.link || '').trim(),
+      showUrl: shouldShowLink,
     };
 
     const nextPrograms = programs.map((p) =>
@@ -1229,20 +1236,37 @@ export default function TrainingTab({
                                 }}
                                 className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-xs"
                               />
-                              <div className="relative">
-                                <Link2 className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                                <input
-                                  type="url"
-                                  value={entry.url || ''}
-                                  placeholder={section.urlPlaceholder}
-                                  onChange={(e) => {
-                                    const next = [...list];
-                                    next[idx] = { ...entry, url: e.target.value };
-                                    setEditing({ ...editing, [section.key]: next });
-                                  }}
-                                  className="w-full pl-8 pr-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-xs"
-                                  dir="ltr"
-                                />
+                              <div className="space-y-1">
+                                <div className="relative">
+                                  <Link2 className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                                  <input
+                                    type="url"
+                                    value={entry.url || ''}
+                                    placeholder={section.urlPlaceholder}
+                                    onChange={(e) => {
+                                      const next = [...list];
+                                      next[idx] = { ...entry, url: e.target.value };
+                                      setEditing({ ...editing, [section.key]: next });
+                                    }}
+                                    className="w-full pl-8 pr-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-xs"
+                                    dir="ltr"
+                                  />
+                                </div>
+                                {(entry.url || '').trim() && (
+                                  <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300 cursor-pointer">
+                                    <input
+                                      type="checkbox"
+                                      checked={entry.showUrl !== false}
+                                      onChange={(e) => {
+                                        const next = [...list];
+                                        next[idx] = { ...entry, showUrl: e.target.checked };
+                                        setEditing({ ...editing, [section.key]: next });
+                                      }}
+                                      className="w-3.5 h-3.5 accent-[#ff4500]"
+                                    />
+                                    <span>إظهار الرابط للزوار</span>
+                                  </label>
+                                )}
                               </div>
                             </div>
 
@@ -1643,14 +1667,26 @@ export default function TrainingTab({
               تحديث
             </button>
             {filteredRegistrations.length > 0 && (
-              <button
-                type="button"
-                onClick={exportRegistrationsCsv}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#ff4500] hover:bg-[#e63e00] text-white text-xs font-bold transition"
-              >
-                <Download className="w-3.5 h-3.5" />
-                تصدير CSV ({filteredRegistrations.length})
-              </button>
+              <>
+                {onEmailRegistrations && (
+                  <button
+                    type="button"
+                    onClick={() => onEmailRegistrations(regFilterProgram)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#1a3a6e] hover:bg-[#142d57] text-white text-xs font-bold transition"
+                  >
+                    <Mail className="w-3.5 h-3.5" />
+                    إرسال بريد للمسجّلين ({filteredRegistrations.length})
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={exportRegistrationsCsv}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#ff4500] hover:bg-[#e63e00] text-white text-xs font-bold transition"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  تصدير CSV ({filteredRegistrations.length})
+                </button>
+              </>
             )}
           </div>
         )}
@@ -2119,24 +2155,42 @@ export default function TrainingTab({
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-white/10">
                     {reqItem.status !== 'converted' && canEditBasic && programs.length > 0 ? (
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-xs text-slate-500">إضافة إلى:</span>
-                        <select
-                          value={defaultProgramId}
-                          onChange={(e) =>
-                            setSelectedProgramMap((prev) => ({
-                              ...prev,
-                              [reqItem.id]: e.target.value,
-                            }))
-                          }
-                          className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-xs font-semibold"
-                        >
-                          {programs.map((p) => (
-                            <option key={p.id} value={p.id}>
-                              {p.title}
-                            </option>
-                          ))}
-                        </select>
+                      <div className="flex items-center gap-3 flex-wrap">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs text-slate-500">إضافة إلى:</span>
+                          <select
+                            value={defaultProgramId}
+                            onChange={(e) =>
+                              setSelectedProgramMap((prev) => ({
+                                ...prev,
+                                [reqItem.id]: e.target.value,
+                              }))
+                            }
+                            className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-xs font-semibold"
+                          >
+                            {programs.map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.title}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        {reqItem.link && (
+                          <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={showLinkMap[reqItem.id] ?? true}
+                              onChange={(e) =>
+                                setShowLinkMap((prev) => ({
+                                  ...prev,
+                                  [reqItem.id]: e.target.checked,
+                                }))
+                              }
+                              className="w-4 h-4 accent-[#ff4500]"
+                            />
+                            <span>إظهار الرابط للزوار</span>
+                          </label>
+                        )}
                       </div>
                     ) : (
                       <div />

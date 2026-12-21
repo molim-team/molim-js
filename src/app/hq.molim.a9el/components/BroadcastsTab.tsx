@@ -1,15 +1,24 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { Eye, Mail, Megaphone, Send, Sparkles, Users } from 'lucide-react';
+import { Eye, Layers, Mail, Megaphone, Send, Sparkles, Users } from 'lucide-react';
 import { checkPermission, masterFetch } from './apiClient';
 import { buildBroadcastEmailHTML, BroadcastTemplateId } from '@/lib/broadcastTemplates';
 import CustomSelect from '@/components/ui/CustomSelect';
+
+export interface BroadcastPrefill {
+  audience?: 'subscribers' | 'all_users' | 'custom' | 'training_program';
+  programId?: string;
+  templateId?: BroadcastTemplateId;
+}
 
 interface BroadcastsTabProps {
   token: string;
   permissions: string[];
   defaultTestEmail?: string;
+  trainingPrograms?: { id: string; title: string }[];
+  prefill?: BroadcastPrefill | null;
+  onClearPrefill?: () => void;
   onNotify: (msg: string, type?: 'success' | 'error') => void;
 }
 
@@ -17,6 +26,7 @@ const TEMPLATES: { id: BroadcastTemplateId; label: string; desc: string }[] = [
   { id: 'announcement', label: 'نشرة / إعلان عام', desc: 'قالب مُلم البرتقالي للنشرات والإعلانات' },
   { id: 'urgent', label: 'تنبيه منحة / فرصة عاجلة', desc: 'قالب بارز للفرص القريبة من الإغلاق' },
   { id: 'official', label: 'تحديث رسمي من مُلم', desc: 'قالب كحلي هادئ للأخبار والتحديثات' },
+  { id: 'training', label: 'إعلان برنامج تدريبي', desc: 'قالب مخصص لإعلانات البرامج التدريبية والورش والبثوث' },
   { id: 'custom', label: 'قالب HTML مخصص', desc: 'كتابة أو لصق كود HTML حر بالكامل' },
 ];
 
@@ -30,6 +40,7 @@ const SENDER_OPTIONS = [
 const HEADER_SUB_PRESETS = [
   'رسالة من فريق مُلم',
   'فرصة تعليمية من منصة مُلم',
+  'تطوير المهارات والانطلاق نحو المنح',
   'منصة اكتشاف المنح الدراسية والفرص',
   'فرصة تعليمية تستحق انتباهك الآن',
 ];
@@ -38,6 +49,8 @@ export default function BroadcastsTab({
   token,
   permissions,
   defaultTestEmail = '',
+  trainingPrograms = [],
+  prefill = null,
   onNotify,
 }: BroadcastsTabProps) {
   const canSendTest =
@@ -46,17 +59,27 @@ export default function BroadcastsTab({
   const canSendCustom = checkPermission(permissions, 'broadcasts.send_custom');
   const canSendSubscribers = checkPermission(permissions, 'broadcasts.send_subscribers');
   const canSendAll = checkPermission(permissions, 'broadcasts.send_all');
+  const canSendTraining =
+    canSendSubscribers ||
+    canSendAll ||
+    canSendCustom ||
+    checkPermission(permissions, 'training.edit');
 
-  const initialAudience: 'subscribers' | 'all_users' | 'custom' = canSendSubscribers
-    ? 'subscribers'
-    : canSendAll
-    ? 'all_users'
-    : 'custom';
+  const initialAudience: 'subscribers' | 'all_users' | 'custom' | 'training_program' =
+    prefill?.audience ??
+    (canSendSubscribers
+      ? 'subscribers'
+      : canSendAll
+      ? 'all_users'
+      : canSendTraining
+      ? 'training_program'
+      : 'custom');
 
-  const [audience, setAudience] = useState<'subscribers' | 'all_users' | 'custom'>(initialAudience);
+  const [audience, setAudience] = useState<'subscribers' | 'all_users' | 'custom' | 'training_program'>(initialAudience);
+  const [selectedProgramId, setSelectedProgramId] = useState<string>(prefill?.programId || 'all');
   const [customEmails, setCustomEmails] = useState('');
   const [sender, setSender] = useState<string>('info@molim.team');
-  const [templateId, setTemplateId] = useState<BroadcastTemplateId>('announcement');
+  const [templateId, setTemplateId] = useState<BroadcastTemplateId>(prefill?.templateId || 'announcement');
   const [subject, setSubject] = useState('');
   const [headline, setHeadline] = useState('');
   const [headerSubtitle, setHeaderSubtitle] = useState('');
@@ -66,9 +89,16 @@ export default function BroadcastsTab({
   const [customHtml, setCustomHtml] = useState('');
   const [testEmail, setTestEmail] = useState(defaultTestEmail);
 
-  const [stats, setStats] = useState<{ subscribersCount: number; allUsersCount: number }>({
+  const [stats, setStats] = useState<{
+    subscribersCount: number;
+    allUsersCount: number;
+    trainingTotalCount: number;
+    trainingPrograms: { id: string; title: string; count: number }[];
+  }>({
     subscribersCount: 0,
     allUsersCount: 0,
+    trainingTotalCount: 0,
+    trainingPrograms: [],
   });
   const [statsWarning, setStatsWarning] = useState('');
   const [loadingStats, setLoadingStats] = useState(true);
@@ -83,6 +113,8 @@ export default function BroadcastsTab({
         setStats({
           subscribersCount: Number(res.subscribersCount || 0),
           allUsersCount: Number(res.allUsersCount || 0),
+          trainingTotalCount: Number(res.trainingTotalCount || 0),
+          trainingPrograms: Array.isArray(res.trainingPrograms) ? res.trainingPrograms : [],
         });
         setStatsWarning(typeof res.warning === 'string' ? res.warning : '');
       })
@@ -120,11 +152,34 @@ export default function BroadcastsTab({
       .filter((s) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)).length;
   }, [customEmails]);
 
+  const mergedTrainingPrograms = useMemo(() => {
+    const map = new Map<string, { id: string; title: string; count: number }>();
+    for (const p of trainingPrograms) {
+      map.set(p.id, { id: p.id, title: p.title, count: 0 });
+    }
+    for (const s of stats.trainingPrograms) {
+      const existing = map.get(s.id);
+      map.set(s.id, {
+        id: s.id,
+        title: existing?.title || s.title,
+        count: s.count,
+      });
+    }
+    return Array.from(map.values());
+  }, [trainingPrograms, stats.trainingPrograms]);
+
+  const trainingTargetCount = useMemo(() => {
+    if (selectedProgramId === 'all') return stats.trainingTotalCount;
+    return mergedTrainingPrograms.find((p) => p.id === selectedProgramId)?.count ?? 0;
+  }, [selectedProgramId, stats.trainingTotalCount, mergedTrainingPrograms]);
+
   const targetCount =
     audience === 'subscribers'
       ? stats.subscribersCount
       : audience === 'all_users'
       ? stats.allUsersCount
+      : audience === 'training_program'
+      ? trainingTargetCount
       : customCount;
 
   const handleSendTest = async () => {
@@ -176,11 +231,18 @@ export default function BroadcastsTab({
       return;
     }
 
+    const selectedProgTitle =
+      selectedProgramId === 'all'
+        ? 'جميع البرامج التدريبية'
+        : mergedTrainingPrograms.find((p) => p.id === selectedProgramId)?.title || selectedProgramId;
+
     const audienceLabel =
       audience === 'subscribers'
         ? `المشتركين في الإشعارات (${targetCount})`
         : audience === 'all_users'
         ? `جميع المسجلين في المنصة (${targetCount})`
+        : audience === 'training_program'
+        ? `مسجّلي «${selectedProgTitle}» (${targetCount})`
         : `القائمة المخصصة (${targetCount})`;
 
     if (!confirm(`هل أنت متأكد من إرسال هذا البث إلى ${audienceLabel} عبر ${sender}؟`)) {
@@ -192,6 +254,7 @@ export default function BroadcastsTab({
       const res = await masterFetch('/api/master-admin/broadcast', token, {
         action: 'send',
         audience,
+        programId: audience === 'training_program' ? selectedProgramId : undefined,
         customEmails,
         sender,
         templateId,
@@ -236,7 +299,7 @@ export default function BroadcastsTab({
           <label className="block text-xs font-bold text-slate-700 dark:text-slate-200">
             1. المستلمون (الفئة المستهدفة)
           </label>
-          <div className="grid sm:grid-cols-3 gap-2">
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2">
             <button
               type="button"
               disabled={!canSendSubscribers}
@@ -273,6 +336,23 @@ export default function BroadcastsTab({
 
             <button
               type="button"
+              disabled={!canSendTraining}
+              onClick={() => canSendTraining && setAudience('training_program')}
+              className={`p-3 rounded-xl border text-right transition disabled:opacity-40 disabled:cursor-not-allowed ${
+                audience === 'training_program'
+                  ? 'border-[#ff4500] bg-[#ff4500]/10 text-[#ff4500]'
+                  : 'border-slate-200 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-white/5'
+              }`}
+            >
+              <div className="text-xs font-bold flex items-center justify-between">
+                <span>مسجّلو البرامج التدريبية</span>
+                <Layers className="w-3.5 h-3.5" />
+              </div>
+              <div className="text-[11px] opacity-75 mt-1">{stats.trainingTotalCount} مسجّل</div>
+            </button>
+
+            <button
+              type="button"
               disabled={!canSendCustom}
               onClick={() => canSendCustom && setAudience('custom')}
               className={`p-3 rounded-xl border text-right transition disabled:opacity-40 disabled:cursor-not-allowed ${
@@ -289,6 +369,30 @@ export default function BroadcastsTab({
           {statsWarning && (
             <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-800 dark:text-amber-300 text-xs leading-relaxed">
               {statsWarning}
+            </div>
+          )}
+
+          {audience === 'training_program' && (
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 space-y-1.5">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
+                اختر البرنامج التدريبي المستهدف
+              </label>
+              <CustomSelect
+                value={selectedProgramId}
+                onChange={setSelectedProgramId}
+                searchable={false}
+                ariaLabel="اختر البرنامج التدريبي"
+                options={[
+                  {
+                    value: 'all',
+                    label: `جميع البرامج التدريبية (${stats.trainingTotalCount} مسجّل)`,
+                  },
+                  ...mergedTrainingPrograms.map((p) => ({
+                    value: p.id,
+                    label: `${p.title} (${p.count} مسجّل)`,
+                  })),
+                ]}
+              />
             </div>
           )}
 
@@ -341,6 +445,8 @@ export default function BroadcastsTab({
               const activeStyle =
                 tpl.id === 'urgent'
                   ? 'border-pink-500 bg-pink-500/10 text-pink-600 dark:text-pink-400'
+                  : tpl.id === 'training'
+                  ? 'border-sky-500 bg-sky-500/10 text-sky-700 dark:text-sky-300'
                   : 'border-[#1a3a6e] bg-[#1a3a6e]/10 dark:bg-sky-500/15 dark:border-sky-400';
               return (
                 <button
@@ -475,14 +581,15 @@ export default function BroadcastsTab({
             </div>
           )}
 
-          {(canSendCustom || canSendSubscribers || canSendAll) && (
+          {(canSendCustom || canSendSubscribers || canSendAll || canSendTraining) && (
             <button
               type="submit"
               disabled={
                 sending ||
                 (audience === 'custom' && !canSendCustom) ||
                 (audience === 'subscribers' && !canSendSubscribers) ||
-                (audience === 'all_users' && !canSendAll)
+                (audience === 'all_users' && !canSendAll) ||
+                (audience === 'training_program' && !canSendTraining)
               }
               className={`w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-white text-sm font-bold disabled:opacity-50 transition ${
                 templateId === 'urgent'

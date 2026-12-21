@@ -3,6 +3,7 @@ import { Resend } from 'resend';
 import { collection, getDocs, query, where } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { fetchFirestoreUserEmailsAdmin, getFirebaseServiceAccount } from '@/lib/firebaseAdmin';
+import { getSupabase } from '@/lib/supabase';
 import { resolveLiveMasterSession, hasPermission, hasSectionAccess } from '@/lib/masterAuth';
 import { buildBroadcastEmailHTML, BroadcastTemplateId } from '@/lib/broadcastTemplates';
 
@@ -16,6 +17,76 @@ const ALLOWED_SENDERS: Record<string, string> = {
 };
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+interface TrainingProgramStat {
+  id: string;
+  title: string;
+  count: number;
+}
+
+async function getTrainingRegistrationStats(): Promise<{
+  trainingTotalCount: number;
+  trainingPrograms: TrainingProgramStat[];
+}> {
+  try {
+    const sb = getSupabase();
+    const { data, error } = await sb
+      .from('training_registrations')
+      .select('program_id, program_title, email');
+
+    if (error || !Array.isArray(data)) {
+      return { trainingTotalCount: 0, trainingPrograms: [] };
+    }
+
+    const allEmails = new Set<string>();
+    const map = new Map<string, { title: string; emails: Set<string> }>();
+
+    for (const row of data) {
+      const email = String(row.email || '').trim().toLowerCase();
+      if (!EMAIL_RE.test(email)) continue;
+      allEmails.add(email);
+
+      const programId = String(row.program_id || '').trim();
+      const programTitle = String(row.program_title || programId || 'برنامج تدريبي').trim();
+      if (!programId) continue;
+
+      if (!map.has(programId)) {
+        map.set(programId, { title: programTitle, emails: new Set<string>() });
+      }
+      map.get(programId)!.emails.add(email);
+    }
+
+    const trainingPrograms: TrainingProgramStat[] = Array.from(map.entries()).map(
+      ([id, info]) => ({
+        id,
+        title: info.title,
+        count: info.emails.size,
+      })
+    );
+
+    return { trainingTotalCount: allEmails.size, trainingPrograms };
+  } catch {
+    return { trainingTotalCount: 0, trainingPrograms: [] };
+  }
+}
+
+async function getTrainingRegistrationEmails(programId: string): Promise<string[]> {
+  const sb = getSupabase();
+  let q = sb.from('training_registrations').select('email');
+  if (programId && programId !== 'all') {
+    q = q.eq('program_id', programId);
+  }
+  const { data, error } = await q;
+  if (error) {
+    throw new Error(error.message || 'تعذر جلب مسجّلي البرنامج من Supabase');
+  }
+  const set = new Set<string>();
+  for (const row of data || []) {
+    const email = String(row.email || '').trim().toLowerCase();
+    if (EMAIL_RE.test(email)) set.add(email);
+  }
+  return Array.from(set);
+}
 
 async function getFirestoreEmails(onlySubscribers: boolean): Promise<string[]> {
   if (getFirebaseServiceAccount()) {
@@ -59,12 +130,14 @@ export async function POST(req: NextRequest) {
   const action = String(body.action || '');
 
   if (action === 'stats') {
+    const trainingStats = await getTrainingRegistrationStats();
     try {
       if (getFirebaseServiceAccount()) {
         const { allEmails, subscriberEmails } = await fetchFirestoreUserEmailsAdmin();
         return NextResponse.json({
           subscribersCount: subscriberEmails.length,
           allUsersCount: allEmails.length,
+          ...trainingStats,
           source: 'firebase-admin',
         });
       }
@@ -80,6 +153,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({
         subscribersCount: subscribers.length,
         allUsersCount: allUsers.length,
+        ...trainingStats,
         ...(warning ? { warning } : {}),
       });
     } catch (err) {
@@ -87,6 +161,7 @@ export async function POST(req: NextRequest) {
         {
           subscribersCount: 0,
           allUsersCount: 0,
+          ...trainingStats,
           warning: `تعذر جلب إحصائيات المسجلين من Firebase: ${(err as Error).message}. تأكد من إضافة FIREBASE_SERVICE_ACCOUNT_JSON في .env.local و Vercel.`,
         },
         { status: 200 }
@@ -138,6 +213,15 @@ export async function POST(req: NextRequest) {
       if (!hasPermission(session, 'broadcasts.send_all')) {
         return NextResponse.json({ error: 'ليس لديك صلاحية البث لجميع المسجلين' }, { status: 403 });
       }
+    } else if (audience === 'training_program') {
+      if (
+        !hasPermission(session, 'broadcasts.send_subscribers') &&
+        !hasPermission(session, 'broadcasts.send_all') &&
+        !hasPermission(session, 'broadcasts.send_custom') &&
+        !hasPermission(session, 'training.edit')
+      ) {
+        return NextResponse.json({ error: 'ليس لديك صلاحية إرسال بريد لمسجّلي البرامج التدريبية' }, { status: 403 });
+      }
     }
 
     let recipients: string[] = [];
@@ -155,6 +239,9 @@ export async function POST(req: NextRequest) {
       recipients = await getFirestoreEmails(true);
     } else if (audience === 'all_users') {
       recipients = await getFirestoreEmails(false);
+    } else if (audience === 'training_program') {
+      const programId = String(body.programId || 'all').trim();
+      recipients = await getTrainingRegistrationEmails(programId);
     } else {
       return NextResponse.json({ error: 'فئة المستلمين غير صالحة' }, { status: 400 });
     }
