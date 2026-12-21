@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import fs from 'fs/promises';
 import path from 'path';
-import { Resend } from 'resend';
+import { hasAnyEmailProvider, sendEmailWithFallback } from '@/lib/mailer';
 import { getSupabase } from '@/lib/supabase';
 import { resolveLiveMasterSession, hasPermission, hasSectionAccess } from '@/lib/masterAuth';
 
@@ -484,9 +484,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'ليس لديك صلاحية إرسال إيميل للمتقدمين' }, { status: 403 });
     }
 
-    const apiKey = process.env.RESEND_API_KEY;
-    if (!apiKey) {
-      return NextResponse.json({ error: 'مفتاح RESEND_API_KEY غير مضبوط على السيرفر' }, { status: 500 });
+    if (!hasAnyEmailProvider()) {
+      return NextResponse.json(
+        { error: 'مفتاح RESEND_API_KEY أو EMAIL_PASSWORD غير مضبوط على السيرفر' },
+        { status: 500 }
+      );
     }
 
     const to = String(body.to || '').trim();
@@ -607,8 +609,7 @@ export async function POST(req: NextRequest) {
       </div>
     `;
 
-    const resend = new Resend(apiKey);
-    const { error: sendErr } = await resend.emails.send({
+    const sendResult = await sendEmailWithFallback({
       from: fromLabel,
       replyTo: senderEmail === 'hr@molim.team' ? 'HR@molim.team' : 'info@molim.team',
       to: [to],
@@ -616,8 +617,8 @@ export async function POST(req: NextRequest) {
       html,
     });
 
-    if (sendErr) {
-      return NextResponse.json({ error: sendErr.message || 'فشل إرسال الإيميل' }, { status: 500 });
+    if (!sendResult.ok) {
+      return NextResponse.json({ error: sendResult.error || 'فشل إرسال الإيميل' }, { status: 500 });
     }
 
     const id = String(body.id || '');

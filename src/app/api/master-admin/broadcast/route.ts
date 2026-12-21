@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { Resend } from 'resend';
+import { hasAnyEmailProvider, sendBatchEmailsWithFallback, sendEmailWithFallback } from '@/lib/mailer';
 import { collection, getDocs, query, where } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { fetchFirestoreUserEmailsAdmin, getFirebaseServiceAccount } from '@/lib/firebaseAdmin';
@@ -170,10 +170,9 @@ export async function POST(req: NextRequest) {
   }
 
   if (action === 'send') {
-    const apiKey = process.env.RESEND_API_KEY;
-    if (!apiKey) {
+    if (!hasAnyEmailProvider()) {
       return NextResponse.json(
-        { error: 'مفتاح RESEND_API_KEY غير مضبوط على السيرفر' },
+        { error: 'مفتاح RESEND_API_KEY أو EMAIL_PASSWORD غير مضبوط على السيرفر' },
         { status: 500 }
       );
     }
@@ -265,39 +264,36 @@ export async function POST(req: NextRequest) {
       customHtml: String(body.customHtml || ''),
     });
 
-    const resend = new Resend(apiKey);
     let sent = 0;
     let failed = 0;
+    let provider: 'resend' | 'nodemailer' | 'mixed' = 'resend';
 
     if (recipients.length === 1) {
-      const { error } = await resend.emails.send({
+      const result = await sendEmailWithFallback({
         from,
         to: recipients[0],
         replyTo: replyToEmail,
         subject,
         html,
       });
-      if (error) {
-        return NextResponse.json({ error: error.message || 'فشل إرسال الإيميل' }, { status: 502 });
+      if (!result.ok) {
+        return NextResponse.json({ error: result.error || 'فشل إرسال الإيميل' }, { status: 502 });
       }
       sent = 1;
+      provider = result.provider;
     } else {
-      // Resend batch API accepts up to 100 emails per call
-      for (let i = 0; i < recipients.length; i += 100) {
-        const chunk = recipients.slice(i, i + 100).map((email) => ({
+      const batch = await sendBatchEmailsWithFallback(
+        recipients.map((email) => ({
           from,
           to: email,
           replyTo: replyToEmail,
           subject,
           html,
-        }));
-        const { error } = await resend.batch.send(chunk);
-        if (error) {
-          failed += chunk.length;
-        } else {
-          sent += chunk.length;
-        }
-      }
+        }))
+      );
+      sent = batch.sent;
+      failed = batch.failed;
+      provider = batch.provider;
     }
 
     return NextResponse.json({
@@ -305,6 +301,7 @@ export async function POST(req: NextRequest) {
       total: recipients.length,
       sent,
       failed,
+      provider,
     });
   }
 

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { Resend } from "resend";
+import { hasAnyEmailProvider, sendBatchEmailsWithFallback } from "@/lib/mailer";
 import { db } from "@/lib/firebase";
 import { fetchFirestoreUserEmailsAdmin, getFirebaseServiceAccount } from "@/lib/firebaseAdmin";
 import { collection, query, where, getDocs } from "firebase/firestore";
@@ -30,16 +30,13 @@ export async function POST(request) {
     });
   }
 
-  // 2. استدعاء المفتاح وتهيئة المكتبة داخل الدالة وقت التشغيل فقط
-  const apiKey = process.env.RESEND_API_KEY;
-  if (!apiKey) {
-    return NextResponse.json({ error: 'Resend API key is missing' }, {
+  // 2. التحقق من توفر مزود إرسال (Resend أو Gmail SMTP الاحتياطي)
+  if (!hasAnyEmailProvider()) {
+    return NextResponse.json({ error: 'No email provider configured (RESEND_API_KEY or EMAIL_PASSWORD)' }, {
       status: 500,
       headers: { 'Access-Control-Allow-Origin': 'https://molim.team' }
     });
   }
-  
-  const resend = new Resend(apiKey);
 
   try {
     const { scholarship } = await request.json();
@@ -61,19 +58,18 @@ export async function POST(request) {
       });
     }
 
-    const results = await Promise.allSettled(
-      emails.map((email) =>
-        resend.emails.send({
-          from: "مُلم <noreply@molim.team>",
-          to: email,
-          subject: `منحة جديدة متاحة: ${scholarship.name}`,
-          html: buildEmailHTML(scholarship),
-        })
-      )
+    const html = buildEmailHTML(scholarship);
+    const { sent, failed, provider } = await sendBatchEmailsWithFallback(
+      emails.map((email) => ({
+        from: "مُلم <noreply@molim.team>",
+        replyTo: "info@molim.team",
+        to: email,
+        subject: `منحة جديدة متاحة: ${scholarship.name}`,
+        html,
+      }))
     );
 
-    const sent = results.filter((r) => r.status === "fulfilled").length;
-    return NextResponse.json({ sent }, {
+    return NextResponse.json({ sent, failed, provider }, {
       headers: { 'Access-Control-Allow-Origin': 'https://molim.team' }
     });
   } catch (error) {
