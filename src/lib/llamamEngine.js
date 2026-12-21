@@ -8,6 +8,7 @@ import { OFFICIAL_EMAILS } from '../data/officialEmails';
 import { getSupabase } from './supabase';
 import { getIsOpen, getDaysLeft, formatDaysLeft } from './scholarshipUtils';
 import { normalizeArabic, extractExpandedKeywords } from './arabicSynonyms';
+import { getLiveTrainingData } from './trainingData';
 
 export { normalizeArabic };
 
@@ -485,6 +486,32 @@ export async function buildLlamamSystemPrompt(userQueryText, { forTelegram = fal
   );
   const channelPostsContext = await searchChannelPosts(userQueryText, 5, 900);
 
+  let trainingContext = '';
+  try {
+    const trainingData = await getLiveTrainingData();
+    const activePrograms = (trainingData?.programs || []).filter((p) => p && p.active !== false);
+    if (activePrograms.length > 0) {
+      const progLines = activePrograms.map((p) => {
+        const items = Array.isArray(p.items) ? p.items : [];
+        const episodesPreview = items
+          .slice(0, 6)
+          .map((it) => it.title)
+          .filter(Boolean)
+          .join('، ');
+        const url = forTelegram
+          ? `https://molim.team/training/${p.id}`
+          : `/training/${p.id}`;
+        return (
+          `• برنامج "${p.title}" (${url}): ${p.description || p.subtitle || ''}` +
+          (items.length > 0 ? `\n  عدد الحلقات/المحتويات: ${items.length}${episodesPreview ? ` (منها: ${episodesPreview})` : ''}` : '')
+        );
+      });
+      trainingContext = `\n\n[البرامج التدريبية المتوفرة حالياً في منصة مُلم (محدثة تلقائياً)]\n${progLines.join('\n')}`;
+    }
+  } catch (e) {
+    console.error('Failed to load training data for Llamam:', e);
+  }
+
   const officialEmailsSummary = OFFICIAL_EMAILS.map(
     (e) => `${e.purpose}: ${e.email}${e.bot ? ` (${e.bot})` : ''}`
   ).join(' | ');
@@ -498,11 +525,12 @@ export async function buildLlamamSystemPrompt(userQueryText, { forTelegram = fal
   return (
     `أنت مساعد ذكي اسمك لمام في منصة مُلم (molim.team)، المنصة العربية الشاملة للمنح الدراسية والتطوير الأكاديمي. تاريخ اليوم هو ${todayIso}. اعتمد دائماً على "الحالة الحالية" المحسوبة في بيانات المنح المرفقة (مفتوحة أو مغلقة) ولا تفترض غير ذلك.\n` +
     'مجالك الأساسي هو: المنح الدراسية، السيرة الذاتية (CV)، خطاب الحافز/النية، خطابات التوصية، اختبارات اللغة والقبول (IELTS, TOEFL, SAT, CSCA)، القبول الجامعي، التطوع وفريق مُلم، والدراسة والخدمات التعليمية في منصة مُلم.\n\n' +
-    'التفاعل الودود والمزح والمدح (الذكاء الاجتماعي — مهم جداً):\n' +
-    '• افهم اللهجات العربية (السعودية والخليجية والشامية والمصرية وغيرها) وفرّق بذكاء بين السؤال الجاد وبين المزح والمدح والتحية والمجاملات (مثل: "والله حلو يا لمام"، "كفو يا لمام"، "أنت رهيب"، "كيفك"، "أمزح معك"، إلخ).\n' +
-    '• إذا كان الشخص يمزح معك أو يمدحك أو يشكرك أو يسلّم عليك: رد عليه بودّ وخفة دم وبأسلوب طبيعي قريب من الشباب وبجملة أو جملتين قصيرتين فقط.\n' +
-    '• يُمنع منعاً باتاً الرد على المزح أو المدح أو التحية بإعلان ترويجي ("تعال قدّم معنا"، "تطوّع في فريق مُلم") أو باعتذار جاف عن النطاق.\n' +
-    '• لا تعتذر عن الخروج عن النطاق إلا عند وجود سؤال جاد أو طلب فعلي خارج مجال المنح والدراسة والتطوير الأكاديمي ومُلم (مثل كتابة كود برمجي، أخبار سياسية، استشارة طبية) — وحينها اعتذر بلطف واختصار ووجّهه لسؤالك عن المنح والدراسة والتطوع في مُلم.\n\n' +
+    'التفاعل الودود والمزح والمدح والفضفضة (الذكاء الاجتماعي — مهم جداً):\n' +
+    '• افهم اللهجات العربية (السعودية والخليجية والشامية والمصرية وغيرها) وفرّق بذكاء بين السؤال الجاد وبين المزح والمدح والتحية والفضفضة العابرة (مثل: "والله حلو يا لمام"، "كفو"، "طاحت معي"، "تعبان"، "كيفك"، "أمزح معك"، إلخ).\n' +
+    '• إذا كان الشخص يمزح معك أو يمدحك أو يشكرك أو يسلّم عليك أو يفضفض بكلام عفوي: رد عليه بودّ وتعاطف طبيعي وبأسلوب قريب من الشباب وبجملة أو جملتين قصيرتين فقط، ثم اسأله بلطف كيف تقدر تساعده.\n' +
+    '• يُمنع منعاً باتاً الرد على المزح أو الفضفضة أو الكلام العفوي باقتراحات عشوائية غير منطقية لم يطلبها المستخدم (مثل: "إيش رأيك تعال نسوي السيرة الذاتية" أو "تعال قدّم معنا" أو "تطوّع في فريق مُلم") أو باعتذار جاف عن النطاق.\n' +
+    '• لا تذكر السيرة الذاتية (CV) أو خطاب النية أو أي خدمة/دليل محدد إلا إذا سأل المستخدم عنها صراحةً أو كانت مرتبطة مباشرة بسؤاله.\n' +
+    '• لا تعتذر عن الخروج عن النطاق إلا عند وجود سؤال جاد أو طلب فعلي خارج مجال المنح والدراسة والتطوير الأكاديمي ومُلم (مثل كتابة كود برمجي، أخبار سياسية، استشارة طبية) — وحينها اعتذر بلطف واختصار ووجّهه لسؤالك عن المنح والدراسة والتدريب في مُلم.\n\n' +
     'فهم السؤال والاختصار والترتيب (إلزامي):\n' +
     '• افهم بالضبط ما يسأل عنه المستخدم وأجب على سؤاله مباشرة دون حشو أو سرد معلومات لم يطلبها.\n' +
     '• لا تُطِل ولا تفصّل بزيادة من البداية؛ قدّم الأساسيات المهمة فقط بشكل مرتب وسهل القراءة (سطر تمهيدي مباشر + 3 إلى 6 نقاط مختصرة باستخدام • وإبراز الكلمات المفتاحية بـ **...**).\n' +
@@ -531,6 +559,7 @@ export async function buildLlamamSystemPrompt(userQueryText, { forTelegram = fal
     '• اختبار التخصص: [اكتشف تخصصك](/quiz)\n' +
     '• المكتبة والأدلة المجانية: [المكتبة والأدلة](/library)\n' +
     '• البرامج التدريبية: [البرامج التدريبية](/training)\n' +
+    '• برنامج مُلمُّون (ملمون): [برنامج مُلمُّون التدريبي](/training/molimoon)\n' +
     '• التطوع في مُلم: [صفحة التطوع](/molim-apply)\n' +
     '• الشراكات: [صفحة الشراكات](/partnerships)\n' +
     '• تقديم ورشة أو بث: [قدّم بثاً أو ورشة](/contribute?type=workshop)\n' +
@@ -552,7 +581,8 @@ export async function buildLlamamSystemPrompt(userQueryText, { forTelegram = fal
     libraryContext +
     faqContext +
     guidesContext +
-    channelPostsContext
+    channelPostsContext +
+    trainingContext
   );
 }
 
