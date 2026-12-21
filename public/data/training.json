@@ -83,19 +83,7 @@
         }
       ],
       "modules": [],
-      "questions": [
-        {
-          "id": "q-1797851060436",
-          "question": "حمدان خالد",
-          "options": [
-            "يسشب",
-            "شب",
-            "بسش",
-            "سيبش"
-          ],
-          "correctIndex": 3
-        }
-      ]
+      "questions": []
     }
   ],
   "livestreams": [],
