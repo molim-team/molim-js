@@ -66,7 +66,15 @@
         }
       ],
       "partnerships": [],
-      "participants": [],
+      "participants": [
+        {
+          "id": "contrib-1797849980059",
+          "name": "منتدى مناقشة المنح الدراسية",
+          "role": "مساهم في النشر",
+          "image": "/uploads/contributors/logo-1797846620825-1000185884.png",
+          "url": "https://chat.whatsapp.com/EhalUdNwOxS3wcs5cu6Um4?s=cl&p=a&iam=2"
+        }
+      ],
       "modules": [],
       "questions": []
     }
