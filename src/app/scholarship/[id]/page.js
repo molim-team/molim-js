@@ -12,6 +12,13 @@ async function getAllScholarships() {
   return JSON.parse(fileContent);
 }
 
+export async function generateStaticParams() {
+  const scholarships = await getAllScholarships();
+  return scholarships.map((item) => ({
+    id: String(item.id),
+  }));
+}
+
 async function getScholarship(id) {
   const scholarships = await getAllScholarships();
   return scholarships.find((item) => String(item.id) === String(id)) || null;

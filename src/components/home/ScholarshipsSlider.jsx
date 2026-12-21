@@ -105,6 +105,7 @@ function CompactScholarshipCard({ s, active, copied, onFavClick, onShareClick })
       <div className="pt-3 border-t border-slate-100 dark:border-white/10 flex items-center gap-2">
         <Link
           href={`/scholarship/${s.id}`}
+          prefetch={false}
           className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-[#0f1f3d] dark:bg-[#ff4500] hover:bg-[#1a3a6e] dark:hover:bg-[#e03d00] text-white text-xs font-bold transition-colors"
         >
           <span>التفاصيل</span>

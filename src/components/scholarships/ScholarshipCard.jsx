@@ -114,7 +114,7 @@ export default function ScholarshipCard({ s, user, favToggle, favorites }) {
       </div>
 
       <h3 className="sc-card__title">
-        <Link href={`/scholarship/${s.id}`}>{s.name}</Link>
+        <Link href={`/scholarship/${s.id}`} prefetch={false}>{s.name}</Link>
       </h3>
 
       {s.description && <p className="sc-card__desc">{s.description}</p>}
@@ -169,7 +169,7 @@ export default function ScholarshipCard({ s, user, favToggle, favorites }) {
       </div>
 
       <div className="sc-card__actions">
-        <Link href={`/scholarship/${s.id}`} className="sc-card__details">
+        <Link href={`/scholarship/${s.id}`} prefetch={false} className="sc-card__details">
           <span>تفاصيل المنحة</span>
           <ArrowLeft size={15} />
         </Link>
