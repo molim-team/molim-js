@@ -1,3 +1,5 @@
+import fs from 'fs';
+import path from 'path';
 import { Resend } from 'resend';
 // @ts-ignore — nodemailer has no @types/nodemailer installed in devDependencies
 import nodemailer from 'nodemailer';
@@ -24,6 +26,19 @@ export interface BatchResult {
 }
 
 const GMAIL_USER = process.env.EMAIL_USER || 'molim.team@gmail.com';
+const LOGO_URL_RE = /https?:\/\/(?:www\.)?molim\.team\/images\/logo-mark-white\.png/gi;
+
+let cachedLogoBuffer: Buffer | null | undefined;
+function getLogoBuffer(): Buffer | null {
+  if (cachedLogoBuffer !== undefined) return cachedLogoBuffer;
+  try {
+    const logoPath = path.join(process.cwd(), 'public', 'images', 'logo-mark-white.png');
+    cachedLogoBuffer = fs.readFileSync(logoPath);
+  } catch {
+    cachedLogoBuffer = null;
+  }
+  return cachedLogoBuffer;
+}
 
 function extractDisplayNameAndEmail(fromHeader: string): { name: string; email: string } {
   const match = fromHeader.match(/^(.*?)\s*<([^>]+)>$/);
@@ -71,12 +86,28 @@ async function sendViaSmtp(
   const replyTo = payload.replyTo || originalFromEmail;
 
   try {
+    let html = payload.html;
+    const attachments: Array<{ filename: string; content: Buffer; cid: string }> = [];
+
+    if (LOGO_URL_RE.test(html)) {
+      const logoBuf = getLogoBuffer();
+      if (logoBuf) {
+        html = html.replace(LOGO_URL_RE, 'cid:molim-logo');
+        attachments.push({
+          filename: 'logo-mark-white.png',
+          content: logoBuf,
+          cid: 'molim-logo',
+        });
+      }
+    }
+
     await transporter.sendMail({
       from: smtpFrom,
       to: Array.isArray(payload.to) ? payload.to.join(', ') : payload.to,
       replyTo,
       subject: payload.subject,
-      html: payload.html,
+      html,
+      ...(attachments.length > 0 ? { attachments } : {}),
     });
     return { ok: true, provider: 'nodemailer' };
   } catch (err) {
