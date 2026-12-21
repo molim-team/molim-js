@@ -6,10 +6,12 @@ import {
   AlertCircle,
   ArrowRight,
   Camera,
+  Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock,
+  Copy,
   ExternalLink,
   Film,
   Handshake,
@@ -45,6 +47,57 @@ const ITEM_TYPE_META = {
   livestream: { label: 'بث مباشر / مسجّل', badgeClass: 'bg-rose-600 text-white', Icon: Radio },
   link: { label: 'رابط خارجي', badgeClass: 'bg-[#1a3a6e] text-white', Icon: Link2 },
 };
+
+const MOLIMOON_CONTRIBUTION_MESSAGE = `🧭 كل رحلة تبدأ بسؤال... وأحيانًا تكون الإجابة بدايةً لمستقبلٍ مختلف.
+
+تخيّل أنك تقف أمام خريطة واسعة، تتعدد فيها الوجهات، وتتفرع منها المسارات، وفي كل اتجاه فرصة تستحق أن تكتشفها.
+
+لكن... من أين تبدأ؟ وأي طريق يقودك إلى فرصتك؟
+
+هنا تبدأ رحلتك مع مُلمُون.
+
+عشر محطات، نأخذك فيها من اكتشاف عالم المنح إلى الاستعداد لخوض تجربة التقديم، مرورًا بالمهارات التي تحتاجها والفرص التي ربما لم تكن تعرف عنها شيئًا.
+
+🗺️ في محطاتنا الأولى:
+
+- نرسم خريطة المنح ونكتشف أنواعها ومراحل التقديم.
+- نتعلم إعداد السيرة الذاتية وخطاب التوصية.
+- نكتشف أسرار كتابة خطاب النية وتجهيز الشهادات الداعمة.
+
+🌍 ثم ننطلق في جولة بين وجهات دراسية مختلفة، لنتعرّف على أشهر المنح في:
+المجر، روسيا، تركيا، الصين، إندونيسيا، والسعودية.
+
+وفي محطتنا الأخيرة، نفتح نافذة على فرص الدراسة في الجامعات عن بُعد.
+
+ليست مجرد معلومات عابرة؛ بل رحلة معرفية تجمع المهارات، والتجارب، والتفاصيل العملية، وتتيح لك طرح أسئلتك مباشرة خلال الحلقات.
+عشر حلقات، ووجهات متعددة، ومعرفة قد تغيّر طريقة نظرتك إلى مستقبلك الأكاديمي.
+
+🚩 هل أنت مستعد لاكتشاف وجهتك القادمة؟
+
+
+🎓 شهادة إتمام البرنامج: 
+يمكنك الحصول على شهادة إتمام البرنامج عند إنجاز 70٪ على الأقل من محتواه. لذلك، احرص على تسجيل الدخول إلى المنصة ومتابعة تقدمك؛ فتسجيل الدخول ضروري لاحتساب إنجازك والحصول على الشهادة.
+
+🔗 ابدأ رحلتك وسجّل في البرنامج: 
+https://www.molim.team/training/molimoon
+
+📢 لمتابعة احدث المنح :
+قناة مُلِم: https://t.me/molim_team
+مجموعة مناقشة قناة مُلِم: https://t.me/molim_grants
+منصة مُلِم: https://www.molim.team
+
+مُلمُون | المعرفة بوصلتك نحو الفرص.
+
+
+أخيرا:
+هذه المبادرة يقدمها فريق مُلِم بجهود تطوعية، وهي مجانية بالكامل؛ إيمانًا بأن المعرفة والفرص ينبغي أن تكون أقرب إلى كل من يسعى إليها.
+
+لا تحتفظ بالخريطة لنفسك؛ شاركها مع من يبحث عن طريقه، فقد تكون مشاركتك بداية لرحلة شخص آخر.`;
+
+function getContributionMessage(programId) {
+  if (programId === 'molimoon') return MOLIMOON_CONTRIBUTION_MESSAGE;
+  return '';
+}
 
 function normalizeExternalUrl(raw = '') {
   const trimmed = String(raw || '').trim();
@@ -253,8 +306,9 @@ function CircleCreditsStrip({
   );
 }
 
-function BecomeContributorBox({ programTitle }) {
+function BecomeContributorBox({ programId, programTitle }) {
   const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [name, setName] = useState('');
   const [channelUrl, setChannelUrl] = useState('');
   const [contribution, setContribution] = useState('');
@@ -263,6 +317,29 @@ function BecomeContributorBox({ programTitle }) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
+
+  const shareMessage = getContributionMessage(programId);
+
+  const handleCopyMessage = async () => {
+    if (!shareMessage) return;
+    try {
+      await navigator.clipboard.writeText(shareMessage);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = shareMessage;
+      textarea.setAttribute('readonly', '');
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    }
+  };
 
   const handleLogoChange = async (e) => {
     const file = e.target.files?.[0];
@@ -356,27 +433,49 @@ function BecomeContributorBox({ programTitle }) {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            setOpen((prev) => !prev);
-            setSuccess(false);
-            setError('');
-          }}
-          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#ff4500] hover:bg-[#e63e00] text-white text-xs sm:text-sm font-bold shadow-sm transition shrink-0 cursor-pointer"
-        >
-          {open ? (
-            <>
-              <X className="w-4 h-4" />
-              <span>إغلاق النموذج</span>
-            </>
-          ) : (
-            <>
-              <HeartHandshake className="w-4 h-4" />
-              <span>أصبح مساهم</span>
-            </>
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          {shareMessage && (
+            <button
+              type="button"
+              onClick={handleCopyMessage}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs sm:text-sm font-bold shadow-sm transition cursor-pointer"
+            >
+              {copied ? (
+                <>
+                  <Check className="w-4 h-4 text-emerald-300" />
+                  <span>تم نسخ الرسالة</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-4 h-4" />
+                  <span>نسخ رسالة المساهمة</span>
+                </>
+              )}
+            </button>
           )}
-        </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setOpen((prev) => !prev);
+              setSuccess(false);
+              setError('');
+            }}
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#ff4500] hover:bg-[#e63e00] text-white text-xs sm:text-sm font-bold shadow-sm transition shrink-0 cursor-pointer"
+          >
+            {open ? (
+              <>
+                <X className="w-4 h-4" />
+                <span>إغلاق النموذج</span>
+              </>
+            ) : (
+              <>
+                <HeartHandshake className="w-4 h-4" />
+                <span>أصبح مساهم</span>
+              </>
+            )}
+          </button>
+        </div>
       </div>
 
       {open && (
@@ -393,6 +492,41 @@ function BecomeContributorBox({ programTitle }) {
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
+              {shareMessage && (
+                <div className="rounded-xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-white/10 p-4 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h4 className="text-xs sm:text-sm font-bold text-[#1a3a6e] dark:text-white">
+                        رسالة المساهمة الجاهزة للمشاركة
+                      </h4>
+                      <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5 leading-relaxed">
+                        شارك هذه الرسالة في قناتك أو مجموعتك لتصبح مساهماً، أو اكتب رسالة بأسلوبك الخاص بشرط أن تتحدث عن محور البرنامج وطريقة البرنامج وتفاصيله الأساسية.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleCopyMessage}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1a3a6e] hover:bg-[#132b54] text-white text-xs font-bold transition shrink-0 cursor-pointer"
+                    >
+                      {copied ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-emerald-300" />
+                          <span>تم النسخ</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5" />
+                          <span>نسخ الرسالة</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                  <pre className="whitespace-pre-wrap font-sans text-xs leading-relaxed text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-white/10 rounded-xl p-3.5 max-h-64 overflow-y-auto">
+                    {shareMessage}
+                  </pre>
+                </div>
+              )}
+
               {error && (
                 <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-semibold">
                   {error}
@@ -775,7 +909,7 @@ function formatRemaining24h(closedAtMs, nowMs) {
   return `متبقي ${Math.max(1, minutes)} دقيقة`;
 }
 
-function AttendanceCheckInModal({ program, episode, onClose, onOpenRegister }) {
+function AttendanceCheckInModal({ program, episode, nowMs, onClose, onOpenRegister }) {
   const [email, setEmail] = useState(() => {
     if (typeof window === 'undefined') return '';
     try {
@@ -796,7 +930,7 @@ function AttendanceCheckInModal({ program, episode, onClose, onOpenRegister }) {
       ? new Date(episode.attendanceOpenedAt).getTime() + 24 * 60 * 60 * 1000
       : 0;
   const isExpired =
-    Boolean(episode.attendanceManuallyClosed) || (closedAtMs > 0 && Date.now() > closedAtMs);
+    Boolean(episode.attendanceManuallyClosed) || (closedAtMs > 0 && nowMs > closedAtMs);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -1664,7 +1798,7 @@ export default function TrainingProgramClient({ program }) {
           alwaysShow={true}
           emptyText="كن أول مساهم في نشر هذا البرنامج التدريبي لتظهر صورتك أو شعار قناتك هنا!"
         >
-          <BecomeContributorBox programTitle={program.title} />
+          <BecomeContributorBox programId={program?.id} programTitle={program.title} />
         </CircleCreditsStrip>
       </div>
       {showRegisterModal && (
@@ -1678,6 +1812,7 @@ export default function TrainingProgramClient({ program }) {
         <AttendanceCheckInModal
           program={program}
           episode={attendanceEpisode}
+          nowMs={nowMs}
           onClose={() => setAttendanceEpisode(null)}
           onOpenRegister={() => setShowRegisterModal(true)}
         />
