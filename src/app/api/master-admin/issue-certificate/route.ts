@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { resolveLiveMasterSession, hasPermission, hasSectionAccess } from '@/lib/masterAuth';
 import { getCertTypePermission } from '@/lib/permissions';
 import { CERT_TYPES, checkHoursEligibility } from '@/data/certificateTemplates';
+import { issueCertificateCore } from '@/lib/issueCertificate';
 
 export const maxDuration = 60;
 export const dynamic = 'force-dynamic';
@@ -10,14 +11,6 @@ export async function POST(req: NextRequest) {
   const session = await resolveLiveMasterSession(req);
   if (!session || !hasSectionAccess(session, 'certificates')) {
     return NextResponse.json({ error: 'غير مصرح بإصدار الشهادات' }, { status: 403 });
-  }
-
-  const certAdminToken = process.env.CERT_ADMIN_TOKEN;
-  if (!certAdminToken) {
-    return NextResponse.json(
-      { error: 'CERT_ADMIN_TOKEN غير مضبوط على السيرفر' },
-      { status: 500 }
-    );
   }
 
   let body: Record<string, unknown>;
@@ -54,16 +47,14 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const origin = req.nextUrl.origin;
-  const upstream = await fetch(`${origin}/api/issue-certificate`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${certAdminToken}`,
-    },
-    body: JSON.stringify(body),
-  });
-
-  const data = await upstream.json().catch(() => ({ error: 'استجابة غير صالحة من الخادم' }));
-  return NextResponse.json(data, { status: upstream.status });
+  try {
+    const { status, payload } = await issueCertificateCore(body);
+    return NextResponse.json(payload, { status });
+  } catch (error) {
+    console.error('[master-admin/issue-certificate] Error:', error);
+    return NextResponse.json(
+      { error: 'حدث خطأ أثناء معالجة الشهادة وإرسالها.' },
+      { status: 500 }
+    );
+  }
 }

@@ -16,8 +16,13 @@ const nextConfig = {
   ],
   serverExternalPackages: [
     '@sparticuz/chromium',
+    '@sparticuz/chromium-min',
     'puppeteer-core'
   ],
+  outputFileTracingIncludes: {
+    '/api/issue-certificate': ['./public/templates/**/*', './public/fonts/**/*'],
+    '/api/master-admin/issue-certificate': ['./public/templates/**/*', './public/fonts/**/*'],
+  },
   async headers() {
     return [
       {

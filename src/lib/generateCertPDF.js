@@ -250,35 +250,40 @@ export async function generateArabicCertPDF({ name, cert_type, certificateText, 
 
   let browser;
 
-  if (process.env.NODE_ENV === 'production') {
-    const chromium = (await import('@sparticuz/chromium-min')).default;
-    const puppeteer = (await import('puppeteer-core')).default;
-    browser = await puppeteer.launch({
-      args: chromium.args,
-      defaultViewport: { width: pageWidth, height: pageHeight },
-      executablePath: await chromium.executablePath(
-        'https://github.com/Sparticuz/chromium/releases/download/v131.0.0/chromium-v131.0.0-pack.tar'
-      ),
-      headless: chromium.headless,
+  try {
+    if (process.env.NODE_ENV === 'production') {
+      const chromium = (await import('@sparticuz/chromium-min')).default;
+      const puppeteer = (await import('puppeteer-core')).default;
+      const arch = process.arch === 'arm64' ? 'arm64' : 'x64';
+      const packUrl = `https://github.com/Sparticuz/chromium/releases/download/v149.0.0/chromium-v149.0.0-pack.${arch}.tar`;
+      browser = await puppeteer.launch({
+        args: chromium.args,
+        defaultViewport: { width: pageWidth, height: pageHeight },
+        executablePath: await chromium.executablePath(packUrl),
+        headless: 'shell',
+      });
+    } else {
+      const puppeteer = (await import('puppeteer')).default;
+      browser = await puppeteer.launch({
+        headless: 'new',
+        args: ['--no-sandbox'],
+        defaultViewport: { width: pageWidth, height: pageHeight },
+      });
+    }
+
+    const page = await browser.newPage();
+    await page.setContent(html, { waitUntil: 'load' });
+
+    const pdfBuffer = await page.pdf({
+      width: `${pageWidth}px`,
+      height: `${pageHeight}px`,
+      printBackground: true,
     });
-  } else {
-    const puppeteer = (await import('puppeteer')).default;
-    browser = await puppeteer.launch({
-      headless: 'new',
-      args: ['--no-sandbox'],
-      defaultViewport: { width: pageWidth, height: pageHeight },
-    });
+
+    return Buffer.from(pdfBuffer);
+  } finally {
+    if (browser) {
+      await browser.close().catch(() => {});
+    }
   }
-
-  const page = await browser.newPage();
-  await page.setContent(html, { waitUntil: 'load' });
-
-  const pdfBuffer = await page.pdf({
-    width: `${pageWidth}px`,
-    height: `${pageHeight}px`,
-    printBackground: true,
-  });
-
-  await browser.close();
-  return Buffer.from(pdfBuffer);
 }
