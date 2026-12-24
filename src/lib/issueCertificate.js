@@ -2,10 +2,10 @@ import crypto from 'crypto';
 import path from 'path';
 import fs from 'fs';
 import QRCode from 'qrcode';
-import nodemailer from 'nodemailer';
 import { PDFDocument, rgb, StandardFonts } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
 import { generateArabicCertPDF } from '@/lib/generateCertPDF';
+import { sendEmailWithFallback } from '@/lib/mailer';
 import { getSupabase } from '@/lib/supabase';
 
 const supabase = {
@@ -479,19 +479,10 @@ export async function issueCertificateCore(body) {
     };
   }
 
-  // ── إرسال الإيميل ──
-  const transporter = nodemailer.createTransport({
-    host: 'smtp.gmail.com',
-    port: 465,
-    secure: true,
-    auth: {
-      user: process.env.EMAIL_USER || 'molim.team@gmail.com',
-      pass: process.env.EMAIL_PASSWORD,
-    },
-  });
-
-  await transporter.sendMail({
-    from: `"فريق مُلم التطوعي" <${process.env.EMAIL_USER || 'molim.team@gmail.com'}>`,
+  // ── إرسال الإيميل من hr@molim.team (عبر Resend مع بديل Gmail SMTP تلقائي) ──
+  const sendRes = await sendEmailWithFallback({
+    from: 'فريق مُلم التطوعي <hr@molim.team>',
+    replyTo: 'hr@molim.team',
     to: email,
     subject: isRecommendation
       ? `${sanitizeEmailSubject(cert_type)} معتمد - ${sanitizeEmailSubject(name)}`
@@ -503,19 +494,30 @@ export async function issueCertificateCore(body) {
       {
         filename: isRecommendation ? `Recommendation-AR-${name}.pdf` : `Certificate-AR-${name}.pdf`,
         content: Buffer.from(pdfBytes),
+        contentType: 'application/pdf',
       },
       {
         filename: isRecommendation ? `Recommendation-EN-${nameEn}.pdf` : `Certificate-EN-${nameEn}.pdf`,
         content: Buffer.from(pdfBytesEn),
+        contentType: 'application/pdf',
       },
     ],
   });
+
+  if (!sendRes.ok) {
+    console.error('[issue-certificate] Email send failed:', sendRes.error);
+    return {
+      status: 500,
+      payload: { error: `تم حفظ الشهادة (${certId}) ولكن تعذر إرسال البريد الإلكتروني: ${sendRes.error || ''}` },
+    };
+  }
 
   return {
     status: 200,
     payload: {
       success: true,
       certId,
+      provider: sendRes.provider,
       message: 'تم إصدار الشهادة وإرسالها بنجاح!',
     },
   };

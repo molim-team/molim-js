@@ -3,12 +3,20 @@ import { Resend } from 'resend';
 import nodemailer from 'nodemailer';
 import { LOGO_WHITE_BASE64 } from './logoAsset';
 
+export interface EmailAttachment {
+  filename: string;
+  content: Buffer;
+  contentType?: string;
+}
+
 export interface EmailPayload {
   from: string;
   to: string | string[];
   replyTo?: string;
   subject: string;
-  html: string;
+  html?: string;
+  text?: string;
+  attachments?: EmailAttachment[];
 }
 
 export interface SendResult {
@@ -75,16 +83,17 @@ async function sendViaSmtp(
   const replyTo = payload.replyTo || originalFromEmail;
 
   try {
-    const nextHtml = payload.html.replace(LOGO_URL_RE, `cid:${LOGO_CID}`);
+    const rawHtml = payload.html || '';
+    const nextHtml = rawHtml ? rawHtml.replace(LOGO_URL_RE, `cid:${LOGO_CID}`) : '';
     const attachments: Array<{
       filename: string;
       content: Buffer;
-      cid: string;
-      contentType: string;
-      contentDisposition: 'inline';
+      cid?: string;
+      contentType?: string;
+      contentDisposition?: 'inline' | 'attachment';
     }> = [];
 
-    if (nextHtml !== payload.html) {
+    if (rawHtml && nextHtml !== rawHtml) {
       attachments.push({
         filename: 'logo-mark-white.png',
         content: LOGO_BUFFER,
@@ -93,14 +102,24 @@ async function sendViaSmtp(
         contentDisposition: 'inline',
       });
     }
-    const html = nextHtml;
+
+    if (Array.isArray(payload.attachments) && payload.attachments.length > 0) {
+      for (const att of payload.attachments) {
+        attachments.push({
+          filename: att.filename,
+          content: att.content,
+          ...(att.contentType ? { contentType: att.contentType } : {}),
+        });
+      }
+    }
 
     await transporter.sendMail({
       from: smtpFrom,
       to: Array.isArray(payload.to) ? payload.to.join(', ') : payload.to,
       replyTo,
       subject: payload.subject,
-      html,
+      ...(nextHtml ? { html: nextHtml } : {}),
+      ...(payload.text ? { text: payload.text } : {}),
       ...(attachments.length > 0 ? { attachments } : {}),
     });
     return { ok: true, provider: 'nodemailer' };
@@ -133,8 +152,18 @@ export async function sendEmailWithFallback(payload: EmailPayload): Promise<Send
         to: payload.to,
         replyTo: payload.replyTo,
         subject: payload.subject,
-        html: payload.html,
-      });
+        ...(payload.html ? { html: payload.html } : {}),
+        ...(payload.text ? { text: payload.text } : {}),
+        ...(payload.attachments && payload.attachments.length > 0
+          ? {
+              attachments: payload.attachments.map((att) => ({
+                filename: att.filename,
+                content: att.content,
+                ...(att.contentType ? { contentType: att.contentType } : {}),
+              })),
+            }
+          : {}),
+      } as Parameters<typeof resend.emails.send>[0]);
 
       if (!error) {
         return { ok: true, provider: 'resend' };
@@ -191,7 +220,7 @@ export async function sendBatchEmailsWithFallback(messages: EmailPayload[]): Pro
               to: m.to,
               replyTo: m.replyTo,
               subject: m.subject,
-              html: m.html,
+              html: m.html || '',
             }))
           );
           if (!error) {
