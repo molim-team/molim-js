@@ -8558,7 +8558,7 @@
   },
   {
     "id": "king-abdullah-university-of-science-and-technology",
-    "name": "زمالة جامعة الملك عبدالله للعلوم والتقنية (كاوست)",
+    "name": "زمالة جامعة الملك عبدالله للعلوم والتقنية - كاوست",
     "name_en": "KAUST Fellowship",
     "country": "السعودية",
     "flag": "https://flagcdn.com/w40/sa.png",
@@ -8612,9 +8612,26 @@
     },
     "link": "https://www.kaust.edu.sa/admissions/",
     "open": true,
-    "notes": "• لا يوجد طلب منفصل للمنحة؛ التقديم على القبول هو نفسه التقديم على الزمالة لخريف 2027.\n• تضم الجامعة 17 تخصصاً في مجالات العلوم والهندسة (راجع القائمة الكاملة على موقع الجامعة).\n• الطلاب الحاصلون على تمويل خارجي قد لا يحصلون على الزمالة كاملة.\n• إعلان النتائج مقرر في 25 فبراير 2027، وتبدأ الدراسة في 29 أغسطس 2027 (المواعيد تقديرية وقد تتغير حسب عدد الطلبات لذا يجب مراجعتها قبل التقديم).\n\nروابط رسمية:\n• صفحة القبول: https://www.kaust.edu.sa/admissions/\n• صفحة الرسوم والتمويل: https://www.kaust.edu.sa/study/fees-funding/\n• موقع الجامعة: https://www.kaust.edu.sa",
+    "notes": "• لا يوجد طلب منفصل للمنحة؛ التقديم على القبول هو نفسه التقديم على الزمالة لخريف 2027.\n• تضم الجامعة 17 تخصصاً في مجالات العلوم والهندسة (راجع القائمة الكاملة على موقع الجامعة).\n• الطلاب الحاصلون على تمويل خارجي قد لا يحصلون على الزمالة كاملة.\n\nروابط رسمية:\n• صفحة القبول: https://www.kaust.edu.sa/admissions/\n• صفحة الرسوم والتمويل: https://www.kaust.edu.sa/study/fees-funding/\n• موقع الجامعة: https://www.kaust.edu.sa",
     "groupLink": "https://t.me/molim_team",
-    "discussionLink": "https://t.me/molim_grants"
+    "discussionLink": "https://t.me/molim_grants",
+    "extraSections": [
+      {
+        "title": "الجهة المانحة",
+        "type": "text",
+        "content": "جامعة الملك عبدالله للعلوم والتقنية King Abdullah University of Science and Technology - ثول، السعودية"
+      },
+      {
+        "title": "الجنسيات المؤهلة",
+        "type": "text",
+        "content": "جميع الجنسيات"
+      },
+      {
+        "title": "مواعيد إعلان النتائج وبدء الفصل الدراسي",
+        "type": "text",
+        "content": "إعلان النتائج : 25 فبراير 2027 م.\n بدء الدراسة: 29 أغسطس 2027 م.\nمٌلاحظة:  المواعيد تقديرية وقد تتغير حسب عدد الطلبات لذا يجب مراجعتها قبل التقديم."
+      }
+    ]
   },
   {
     "id": "weidenfeldhoffmann-scholarships-and-leadership-programme",
